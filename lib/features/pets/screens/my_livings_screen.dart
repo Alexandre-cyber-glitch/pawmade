@@ -6,6 +6,7 @@ import '../service/living_api.dart';
 import '../widgets/living_avatar_item.dart';
 import '../widgets/living_detail_card.dart';
 import '../../../core/theme/paw_colors.dart';
+import '../widgets/edit/add_living_sheet.dart';
 import '../widgets/edit/edit_living_sheet.dart';
 
 class MyLivingsScreen extends StatefulWidget {
@@ -167,20 +168,48 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       }
       _livings = [
         for (final l in _livings ?? <LivingSummary>[])
-          l.id == updated.id
-              ? LivingSummary(
-                  id: updated.id,
-                  name: updated.name,
-                  type: updated.type,
-                  avatarUrl: updated.avatarUrl,
-                )
-              : l,
+          l.id == updated.id ? LivingSummary.fromDetail(updated) : l,
       ];
     });
   }
 
-  void _onAddLiving() {
-    // TODO: ouvrir l'écran d'ajout quand l'endpoint POST existera.
+  /// "Add Pet" : bloc de création, puis le nouveau living est ajouté
+  /// en fin de rangée (le back trie par date de création) et sélectionné.
+  Future<void> _onAddLiving() async {
+    final created = await showAddLivingSheet(context, api: _livingApi);
+    if (created == null || !mounted) return;
+
+    final livings = _livings;
+    if (livings == null) {
+      // La liste n'avait pas pu être chargée : on la recharge,
+      // en sélectionnant le nouveau.
+      _selectedId = created.id;
+      setState(_loadLivings);
+    } else {
+      setState(() {
+        _livings = [...livings, LivingSummary.fromDetail(created)];
+        _selectedId = created.id;
+        _detailFuture = Future.value(created); // déjà à jour, pas de GET
+      });
+      final index = livings.length;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollToCircle(index),
+      );
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${created.name} added'),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: PawColors.textDark,
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Add photo',
+          textColor: PawColors.caramel,
+          onPressed: () => _openEdit(created),
+        ),
+      ),
+    );
   }
 
   @override

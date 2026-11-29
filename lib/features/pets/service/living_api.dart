@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/api_config.dart';
 import '../../../core/api_exception.dart';
+import '../models/create_living_request.dart';
 import '../models/living_detail.dart';
 import '../models/living_summary.dart';
 import '../models/photo_upload.dart';
@@ -50,6 +51,22 @@ class LivingApi {
     } catch (e, stackTrace) {
       debugPrint('ERREUR LIVING API findById($id) : $e\n$stackTrace');
       rethrow;
+    }
+  }
+
+  /// `POST /api/living` -> 201 + le détail du living créé.
+  Future<LivingDetail> create(CreateLivingRequest request) async {
+    try {
+      final response = await _dio.post('/api/living', data: request.toJson());
+      return LivingDetail.fromJson(
+        response.data['living'] as Map<String, dynamic>,
+      );
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API create : $e');
+      throw _toApiException(e);
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API create : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
     }
   }
 

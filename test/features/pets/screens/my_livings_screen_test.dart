@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
+import 'package:pawmade/features/pets/models/create_living_request.dart';
 import 'package:pawmade/features/pets/models/living_detail.dart';
 import 'package:pawmade/features/pets/models/living_summary.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
@@ -60,6 +61,14 @@ class FakeScreenApi extends LivingApi {
   Future<LivingDetail> update(int id, UpdateLivingRequest request) async {
     final json = request.toJson();
     return LivingDetail.fromJson({...json, 'id': id});
+  }
+
+  final createRequests = <CreateLivingRequest>[];
+
+  @override
+  Future<LivingDetail> create(CreateLivingRequest request) async {
+    createRequests.add(request);
+    return LivingDetail.fromJson({...request.toJson(), 'id': 99});
   }
 }
 
@@ -299,6 +308,70 @@ void main() {
 
       expect(cardText('Pet 6'), findsOneWidget);
       expect(circle('Pet 6').hitTestable(), findsOneWidget); // bien visible
+    });
+  });
+
+  group('Add Pet', () {
+    Future<void> createRex(WidgetTester tester) async {
+      await tester.tap(find.byType(AddLivingAvatar, skipOffstage: false));
+      await tester.pumpAndSettle();
+      expect(find.text('New companion'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Rex');
+      await tester.tap(find.text('Add dog'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('nouveau cercle ajouté, sélectionné, sans recharger', (
+      tester,
+    ) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byType(AddLivingAvatar, skipOffstage: false),
+      );
+      await tester.pumpAndSettle();
+
+      await createRex(tester);
+
+      expect(api.createRequests.single.name, 'Rex');
+      expect(find.text('New companion'), findsNothing); // bloc fermé
+      expect(cardText('Rex'), findsOneWidget); // carte du nouveau
+      expect(circle('Rex').hitTestable(), findsOneWidget); // cercle visible
+      expect(find.text('Rex added'), findsOneWidget); // SnackBar
+      expect(find.text('Add photo'), findsOneWidget); // action SnackBar
+      expect(api.findAllCalls, 1); // pas de rechargement
+      expect(api.findByIdCalls, [1]); // détail déjà connu : pas de GET
+    });
+
+    testWidgets('liste vide : le premier compagnon remplace le message', (
+      tester,
+    ) async {
+      final api = FakeScreenApi()..onFindAll = () async => [];
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+      expect(find.text("Aucun compagnon pour l'instant"), findsOneWidget);
+
+      await createRex(tester);
+
+      expect(find.text("Aucun compagnon pour l'instant"), findsNothing);
+      expect(cardText('Rex'), findsOneWidget);
+    });
+
+    testWidgets('action "Add photo" : ouvre le bloc d\'édition du nouveau', (
+      tester,
+    ) async {
+      final api = FakeScreenApi()..onFindAll = () async => [];
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await createRex(tester);
+      await tester.tap(find.text('Add photo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Rex'), findsOneWidget);
+      expect(find.text('Change cover'), findsOneWidget);
     });
   });
 }

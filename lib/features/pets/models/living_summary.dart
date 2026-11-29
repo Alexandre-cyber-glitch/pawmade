@@ -1,3 +1,4 @@
+import 'living_detail.dart';
 import 'living_labels.dart';
 
 /// Version légère d'un living, renvoyée par `GET /api/living`.
@@ -26,6 +27,15 @@ class LivingSummary {
       avatarUrl: readString(json, 'avatarUrl') ?? readString(json, 'photoUrl'),
     );
   }
+
+  /// Version "cercle" d'un détail (après une création ou une édition,
+  /// pour mettre la rangée à jour sans recharger la liste).
+  factory LivingSummary.fromDetail(LivingDetail detail) => LivingSummary(
+    id: detail.id,
+    name: detail.name,
+    type: detail.type,
+    avatarUrl: detail.avatarUrl,
+  );
 
   bool get isPlant => type == 'PLANT';
 

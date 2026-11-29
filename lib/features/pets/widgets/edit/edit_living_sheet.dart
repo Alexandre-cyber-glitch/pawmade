@@ -1,17 +1,17 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/api_exception.dart';
 import '../../../../core/theme/paw_colors.dart';
 import '../../../../core/widgets/safe_network_image.dart';
 import '../../models/living_detail.dart';
-import '../../models/living_labels.dart';
-import '../../models/living_options.dart';
 import '../../models/photo_upload.dart';
-import '../../models/update_living_request.dart';
 import '../../service/living_api.dart';
 import 'edit_form_fields.dart';
+import 'living_form.dart';
+import 'paw_sheet.dart';
 import 'photo_crop_screen.dart';
 
 /// Ouvre un sélecteur d'image et renvoie le fichier choisi
@@ -54,13 +54,9 @@ Future<LivingDetail?> showEditLivingSheet(
   PickImage pickImage = pickFromGallery,
   CropImage cropImage = showPhotoCropper,
 }) {
-  return showModalBottomSheet<LivingDetail>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.35),
-    builder: (_) => EditLivingSheet(
+  return showPawSheet<LivingDetail>(
+    context,
+    (_) => EditLivingSheet(
       living: living,
       api: api,
       onPhotoChanged: onPhotoChanged,
@@ -93,19 +89,12 @@ class EditLivingSheet extends StatefulWidget {
 class _EditLivingSheetState extends State<EditLivingSheet> {
   final _formKey = GlobalKey<FormState>();
 
-  late final TextEditingController _name;
-  late final TextEditingController _weight;
-  late final TextEditingController _species;
-  late final TextEditingController _watering;
-
-  DateTime? _birthDate;
-  DateTime? _acquisitionDate;
-  String? _sex;
-  String? _breed;
+  /// Valeurs du formulaire (partagées avec le bloc "Add Pet").
+  late final LivingFormData _form = LivingFormData.fromDetail(_living);
 
   /// Photos affichées en haut du bloc (changent après un upload).
-  String? _avatarUrl;
-  String? _coverUrl;
+  late String? _avatarUrl = _living.avatarUrl;
+  late String? _coverUrl = _living.coverUrl;
 
   /// Photo en cours d'envoi (pour afficher le loader au bon endroit).
   PhotoSlot? _uploading;
@@ -119,54 +108,9 @@ class _EditLivingSheetState extends State<EditLivingSheet> {
   bool get _busy => _saving || _uploading != null;
 
   @override
-  void initState() {
-    super.initState();
-    _name = TextEditingController(text: _living.name);
-    _weight = TextEditingController(text: _formatWeight(_living.weight));
-    _species = TextEditingController(text: _living.species ?? '');
-    _watering = TextEditingController(
-      text: _living.wateringFrequencyDays?.toString() ?? '',
-    );
-
-    _birthDate = _living.birthDate;
-    _acquisitionDate = _living.acquisitionDate;
-    _sex = _living.sex;
-    _breed = _living.breed;
-    _avatarUrl = _living.avatarUrl;
-    _coverUrl = _living.coverUrl;
-  }
-
-  @override
   void dispose() {
-    for (final c in [_name, _weight, _species, _watering]) {
-      c.dispose();
-    }
+    _form.dispose();
     super.dispose();
-  }
-
-  static String _formatWeight(double? w) {
-    if (w == null) return '';
-    return w == w.roundToDouble() ? w.toStringAsFixed(0) : w.toString();
-  }
-
-  UpdateLivingRequest _buildRequest() {
-    final name = _name.text.trim();
-
-    if (_living.isPlant) {
-      return UpdatePlantRequest(
-        name: name,
-        acquisitionDate: _acquisitionDate,
-        species: blankToNull(_species.text),
-        wateringFrequencyDays: int.tryParse(_watering.text.trim()),
-      );
-    }
-    return UpdateDogRequest(
-      name: name,
-      birthDate: _birthDate,
-      sex: _sex,
-      weight: double.tryParse(_weight.text.trim().replaceAll(',', '.')),
-      breed: _breed,
-    );
   }
 
   /// Galerie -> upload -> set avatar/cover, en une action.
@@ -241,7 +185,10 @@ class _EditLivingSheetState extends State<EditLivingSheet> {
     });
 
     try {
-      final updated = await widget.api.update(_living.id, _buildRequest());
+      final updated = await widget.api.update(
+        _living.id,
+        _form.toUpdateRequest(isPlant: _living.isPlant),
+      );
       if (!mounted) return;
       Navigator.of(context).pop(updated);
     } on ApiException catch (e) {
@@ -255,221 +202,31 @@ class _EditLivingSheetState extends State<EditLivingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.92;
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: keyboard),
-      child: Container(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        decoration: const BoxDecoration(
-          color: PawColors.cream,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    return PawSheet(
+      title: 'Edit ${_living.name}',
+      formKey: _formKey,
+      actionLabel: 'Save changes',
+      onAction: _busy ? null : _save,
+      loading: _saving,
+      children: [
+        // Photos actuelles + boutons pour les changer
+        // (enregistré tout de suite, sans attendre Save).
+        _PhotoPreview(
+          avatarUrl: _avatarUrl,
+          coverUrl: _coverUrl,
+          isPlant: _living.isPlant,
+          uploading: _uploading,
+          onChange: _busy ? null : _changePhoto,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildHeader(),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Photos actuelles + boutons pour les changer
-                      // (enregistré tout de suite, sans attendre Save).
-                      _PhotoPreview(
-                        avatarUrl: _avatarUrl,
-                        coverUrl: _coverUrl,
-                        isPlant: _living.isPlant,
-                        uploading: _uploading,
-                        onChange: _busy ? null : _changePhoto,
-                      ),
-                      if (_error != null) _ErrorBanner(message: _error!),
-                      const SectionLabel('Informations'),
-                      PawTextField(
-                        controller: _name,
-                        label: 'Name',
-                        icon: Icons.badge_outlined,
-                        validator: validateName,
-                        enabled: !_saving,
-                      ),
-                      ...(_living.isPlant
-                          ? _buildPlantFields()
-                          : _buildDogFields()),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            _buildSaveBar(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
-      child: Column(
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Edit ${_living.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: PawColors.textDark,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Close',
-                onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close, color: PawColors.textDark),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _buildDogFields() {
-    final breeds = {...dogBreeds, ?_breed}.toList();
-
-    return [
-      PawDateField(
-        label: 'Birth date',
-        value: _birthDate,
-        enabled: !_saving,
-        helper: _birthDate == null ? null : ageLabelFor(_birthDate!),
-        onChanged: (d) => setState(() => _birthDate = d),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: _SexSelector(
-          value: _sex,
+        if (_error != null) FormErrorBanner(message: _error!),
+        const SectionLabel('Informations'),
+        LivingFormFields(
+          data: _form,
+          isPlant: _living.isPlant,
           enabled: !_saving,
-          onChanged: (s) => setState(() => _sex = s),
+          onChanged: () => setState(() {}),
         ),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: DropdownButtonFormField<String>(
-          initialValue: _breed,
-          isExpanded: true,
-          borderRadius: BorderRadius.circular(14),
-          dropdownColor: Colors.white,
-          decoration: pawInputDecoration('Breed', icon: Icons.pets_outlined),
-          items: breeds
-              .map(
-                (b) => DropdownMenuItem(value: b, child: Text(humanizeEnum(b))),
-              )
-              .toList(),
-          onChanged: _saving ? null : (b) => setState(() => _breed = b),
-        ),
-      ),
-      PawTextField(
-        controller: _weight,
-        label: 'Weight',
-        suffixText: 'kg',
-        icon: Icons.monitor_weight_outlined,
-        validator: validateWeight,
-        enabled: !_saving,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-        ],
-      ),
-    ];
-  }
-
-  List<Widget> _buildPlantFields() {
-    return [
-      PawTextField(
-        controller: _species,
-        label: 'Species',
-        icon: Icons.eco_outlined,
-        validator: validateSpecies,
-        enabled: !_saving,
-      ),
-      PawDateField(
-        label: 'Acquisition date',
-        value: _acquisitionDate,
-        enabled: !_saving,
-        onChanged: (d) => setState(() => _acquisitionDate = d),
-      ),
-      PawTextField(
-        controller: _watering,
-        label: 'Watering every',
-        suffixText: 'days',
-        icon: Icons.water_drop_outlined,
-        validator: validateWateringDays,
-        enabled: !_saving,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      ),
-    ];
-  }
-
-  Widget _buildSaveBar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-      decoration: BoxDecoration(
-        color: PawColors.cream,
-        border: Border(top: BorderSide(color: PawColors.border)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: FilledButton(
-            onPressed: _busy ? null : _save,
-            style: FilledButton.styleFrom(
-              backgroundColor: PawColors.caramel,
-              disabledBackgroundColor: PawColors.caramel.withValues(alpha: 0.6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-            child: _saving
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Text(
-                    'Save changes',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-          ),
-        ),
-      ),
+      ],
     );
   }
 }
@@ -671,99 +428,6 @@ class _ChangePhotoPill extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Male / Female, aux couleurs des puces de la carte.
-class _SexSelector extends StatelessWidget {
-  final String? value;
-  final bool enabled;
-  final ValueChanged<String?> onChanged;
-
-  const _SexSelector({
-    required this.value,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    Widget option(String sex, IconData icon, Color color) {
-      final selected = value == sex;
-      return Expanded(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          // Re-cliquer sur le choix actuel le désélectionne (sexe inconnu).
-          onTap: enabled ? () => onChanged(selected ? null : sex) : null,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            height: 48,
-            decoration: BoxDecoration(
-              color: selected ? color.withValues(alpha: 0.12) : Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: selected ? color : PawColors.border,
-                width: selected ? 1.6 : 1,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 20, color: color),
-                const SizedBox(width: 6),
-                Text(
-                  humanizeEnum(sex),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: PawColors.textDark,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        option(sexes[0], Icons.male, PawColors.male),
-        const SizedBox(width: 10),
-        option(sexes[1], Icons.female, PawColors.female),
-      ],
-    );
-  }
-}
-
-class _ErrorBanner extends StatelessWidget {
-  final String message;
-
-  const _ErrorBanner({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: PawColors.error.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: PawColors.error.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline, color: PawColors.error, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(color: PawColors.error, fontSize: 13.5),
-            ),
-          ),
-        ],
       ),
     );
   }

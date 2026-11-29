@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
+import 'package:pawmade/features/pets/models/create_living_request.dart';
 import 'package:pawmade/features/pets/models/photo_upload.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
 import 'package:pawmade/features/pets/service/living_api.dart';
@@ -98,6 +99,43 @@ void main() {
       expect(server.requests.single.path, '/api/living/1');
       expect(detail.name, 'Warm Waffle');
       expect(detail.breed, 'GOLDEN_RETRIEVER');
+    });
+  });
+
+  group('create', () {
+    test('POST /api/living, 201, lit "living"', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'living': {...dogJson, 'id': 6, 'name': 'Rex'},
+        }, 201),
+      );
+
+      final created = await api.create(
+        const CreateDogRequest(name: 'Rex', breed: 'GERMAN_SHEPHERD'),
+      );
+
+      final req = server.requests.single;
+      expect(req.method, 'POST');
+      expect(req.path, '/api/living');
+      expect(req.data, containsPair('type', 'DOG'));
+      expect(req.data, containsPair('name', 'Rex'));
+      expect(req.data, containsPair('breed', 'GERMAN_SHEPHERD'));
+      expect(created.id, 6);
+      expect(created.name, 'Rex');
+    });
+
+    test('400 du back : message de validation affiché tel quel', () async {
+      final (api, _) = apiWith((_) => problem(400, 'name: must not be blank'));
+      await expectLater(
+        api.create(const CreatePlantRequest(name: '')),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.message,
+            'message',
+            'name: must not be blank',
+          ),
+        ),
+      );
     });
   });
 
