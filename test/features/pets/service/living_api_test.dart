@@ -7,6 +7,7 @@ import 'package:pawmade/core/api_exception.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
 import 'package:pawmade/features/pets/models/photo_upload.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
+import 'package:pawmade/features/pets/models/weight_entry.dart';
 import 'package:pawmade/features/pets/service/living_api.dart';
 
 /// Faux "serveur" : Dio lui passe chaque requête au lieu de l'envoyer
@@ -102,6 +103,66 @@ void main() {
     });
   });
 
+  group('poids', () {
+    test('GET /api/living/{id}/weights, lit "entries"', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'entries': [
+            {'id': 1, 'weight': 10.5, 'measuredOn': '2026-01-10', 'note': null},
+            {'id': 2, 'weight': 12, 'measuredOn': '2026-02-10', 'note': 'véto'},
+          ],
+        }),
+      );
+      final entries = await api.findWeights(3);
+      expect(server.requests.single.path, '/api/living/3/weights');
+      expect(entries.map((e) => e.weight), [10.5, 12.0]);
+      expect(entries.last.note, 'véto');
+    });
+    test('POST : corps attendu par le back, pesée renvoyée', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'id': 9,
+          'weight': 29.4,
+          'measuredOn': '2026-12-03',
+          'note': null,
+        }, 201),
+      );
+      final entry = await api.addWeight(
+        3,
+        CreateWeightEntryRequest(
+          weight: 29.4,
+          measuredOn: DateTime(2026, 12, 3),
+        ),
+      );
+      final req = server.requests.single;
+      expect(req.method, 'POST');
+      expect(req.path, '/api/living/3/weights');
+      expect(req.data, {
+        'weight': 29.4,
+        'measuredOn': '2026-12-03',
+        'note': null,
+      });
+      expect(entry.id, 9);
+    });
+    test('DELETE /api/living/{id}/weights/{entryId}', () async {
+      final (api, server) = apiWith((_) => ResponseBody.fromString('', 204));
+      await api.deleteWeight(3, 9);
+      expect(server.requests.single.method, 'DELETE');
+      expect(server.requests.single.path, '/api/living/3/weights/9');
+    });
+    test('plante : message du back', () async {
+      final (api, _) = apiWith(
+        (_) => problem(
+          400,
+          'Living 2 is a PLANT: weight tracking is only for animals',
+        ),
+      );
+      await expectLater(
+        api.findWeights(2),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 400)),
+      );
+    });
+  });
   group('create', () {
     test('POST /api/living, 201, lit "living"', () async {
       final (api, server) = apiWith(

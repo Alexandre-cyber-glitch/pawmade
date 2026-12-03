@@ -54,3 +54,17 @@ String? birthdayLabelFor(DateTime birthDate, {DateTime? now}) {
     _ => 'Birthday in $days days',
   };
 }
+
+/// 12.5 -> "12.5 kg", 28.0 -> "28 kg", 12.55 -> "12.55 kg"
+String formatKg(double kg) {
+  var text = kg.toStringAsFixed(2);
+  text = text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  return '$text kg';
+}
+
+/// 1.2 -> "+1.2 kg", -0.4 -> "−0.4 kg", 0 -> "±0 kg"
+String formatKgDelta(double delta) {
+  if (delta.abs() < 0.005) return '±0 kg';
+  final sign = delta > 0 ? '+' : '−';
+  return '$sign${formatKg(delta.abs())}';
+}

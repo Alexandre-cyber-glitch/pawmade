@@ -7,6 +7,8 @@ import 'package:pawmade/features/pets/models/create_living_request.dart';
 import 'package:pawmade/features/pets/models/living_detail.dart';
 import 'package:pawmade/features/pets/models/living_summary.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
+import 'package:pawmade/features/pets/models/weight_entry.dart';
+import 'package:pawmade/features/pets/widgets/weight/weight_section.dart';
 import 'package:pawmade/features/pets/screens/my_livings_screen.dart';
 import 'package:pawmade/features/pets/service/living_api.dart';
 import 'package:pawmade/features/pets/widgets/living_avatar_item.dart';
@@ -61,6 +63,16 @@ class FakeScreenApi extends LivingApi {
   Future<LivingDetail> update(int id, UpdateLivingRequest request) async {
     final json = request.toJson();
     return LivingDetail.fromJson({...json, 'id': id});
+  }
+
+  int findWeightsCalls = 0;
+  @override
+  Future<List<WeightEntry>> findWeights(int livingId) async {
+    findWeightsCalls++;
+    return [
+      WeightEntry(id: 1, weight: 11.8, measuredOn: DateTime(2026, 10, 1)),
+      WeightEntry(id: 2, weight: 12.5, measuredOn: DateTime(2026, 11, 1)),
+    ];
   }
 
   final createRequests = <CreateLivingRequest>[];
@@ -372,6 +384,41 @@ void main() {
 
       expect(find.text('Edit Rex'), findsOneWidget);
       expect(find.text('Change cover'), findsOneWidget);
+    });
+  });
+
+  group('rubrique poids', () {
+    testWidgets('chien : rubrique avec dernier poids et écart', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(WeightSection), findsOneWidget);
+      expect(find.text('Weight'), findsOneWidget);
+      expect(find.text('12.5 kg · +0.7 kg'), findsOneWidget);
+      expect(api.findWeightsCalls, 1);
+    });
+
+    testWidgets('plante : pas de rubrique poids', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.tap(circle('Albert'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightSection), findsNothing);
+    });
+
+    testWidgets('tap : ouvre l\'écran Weight du chien', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(WeightSection));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Warm Waffle · Weight'), findsOneWidget);
+      expect(find.text('Add weigh-in'), findsOneWidget);
     });
   });
 }

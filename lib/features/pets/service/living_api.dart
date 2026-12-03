@@ -8,6 +8,7 @@ import '../models/living_detail.dart';
 import '../models/living_summary.dart';
 import '../models/photo_upload.dart';
 import '../models/update_living_request.dart';
+import '../models/weight_entry.dart';
 
 class LivingApi {
   static const String baseUrl = ApiConfig.baseUrl;
@@ -153,6 +154,56 @@ class LivingApi {
     } catch (e, stackTrace) {
       debugPrint('ERREUR LIVING API setPhoto : $e\n$stackTrace');
       throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  // ---------- Suivi du poids ----------
+
+  /// `GET /api/living/{id}/weights` -> pesées, de la plus ancienne
+  /// à la plus récente.
+  Future<List<WeightEntry>> findWeights(int livingId) async {
+    try {
+      final response = await _dio.get('/api/living/$livingId/weights');
+      final List<dynamic> data = response.data['entries'];
+      return data
+          .map((json) => WeightEntry.fromJson(json as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API findWeights($livingId) : $e');
+      throw _toApiException(e);
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API findWeights : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  /// `POST /api/living/{id}/weights` -> la pesée créée (201).
+  Future<WeightEntry> addWeight(
+    int livingId,
+    CreateWeightEntryRequest request,
+  ) async {
+    try {
+      final response = await _dio.post(
+        '/api/living/$livingId/weights',
+        data: request.toJson(),
+      );
+      return WeightEntry.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API addWeight($livingId) : $e');
+      throw _toApiException(e);
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API addWeight : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  /// `DELETE /api/living/{id}/weights/{entryId}` (204).
+  Future<void> deleteWeight(int livingId, int entryId) async {
+    try {
+      await _dio.delete('/api/living/$livingId/weights/$entryId');
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API deleteWeight($entryId) : $e');
+      throw _toApiException(e);
     }
   }
 

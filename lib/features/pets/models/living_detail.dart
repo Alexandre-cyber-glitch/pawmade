@@ -86,12 +86,5 @@ class LivingDetail {
       birthDate == null ? null : birthdayLabelFor(birthDate!);
 
   /// 12.5 -> "12.5 kg", 28.0 -> "28 kg"
-  String? get weightLabel {
-    if (weight == null) return null;
-    final w = weight!;
-    final text = w == w.roundToDouble()
-        ? w.toStringAsFixed(0)
-        : w.toStringAsFixed(1);
-    return '$text kg';
-  }
+  String? get weightLabel => weight == null ? null : formatKg(weight!);
 }

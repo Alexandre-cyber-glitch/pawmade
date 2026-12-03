@@ -8,6 +8,8 @@ import '../widgets/living_detail_card.dart';
 import '../../../core/theme/paw_colors.dart';
 import '../widgets/edit/add_living_sheet.dart';
 import '../widgets/edit/edit_living_sheet.dart';
+import '../widgets/weight/weight_section.dart';
+import 'weight_screen.dart';
 
 class MyLivingsScreen extends StatefulWidget {
   /// Optionnel : les tests injectent une fausse API.
@@ -37,6 +39,9 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
   /// Détail du living sélectionné (GET /api/living/{id}).
   /// Re-fetché à chaque clic pour avoir les infos à jour.
   Future<LivingDetail>? _detailFuture;
+
+  /// Incrémenté pour que la rubrique poids recharge son historique.
+  int _weightRefresh = 0;
 
   /// Défilement de la rangée de cercles.
   final _circlesController = ScrollController();
@@ -159,12 +164,34 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
     );
   }
 
+  /// Écran de suivi du poids. Après un ajout / une suppression, le poids
+  /// de la carte peut changer : on recharge le détail sans clignotement
+  /// et on rafraîchit la mini-courbe.
+  Future<void> _openWeight(LivingDetail living) {
+    return openWeightScreen(
+      context,
+      living: living,
+      api: _livingApi,
+      onChanged: () async {
+        if (mounted) setState(() => _weightRefresh++);
+        try {
+          final fresh = await _livingApi.findById(living.id);
+          _applyDetail(fresh);
+        } catch (_) {
+          // Pas grave : la carte garde l'ancien poids jusqu'au prochain refresh.
+        }
+      },
+    );
+  }
+
   /// Remplace le détail affiché et met à jour le cercle correspondant.
   void _applyDetail(LivingDetail updated) {
     if (!mounted) return;
     setState(() {
       if (updated.id == _selectedId) {
         _detailFuture = Future.value(updated);
+        // Le poids a pu changer (pesée créée côté back) : mini-courbe à jour.
+        _weightRefresh++;
       }
       _livings = [
         for (final l in _livings ?? <LivingSummary>[])
@@ -363,10 +390,25 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
           // On garde la carte affichée tant que c'est le même living
           // (ex. juste après une édition) : pas de clignotement.
           final editable = data.isDog || data.isPlant;
-          child = LivingDetailCard(
+          child = Column(
             key: ValueKey('detail_${data.id}'),
-            living: data,
-            onEdit: editable ? () => _openEdit(data) : null,
+            children: [
+              LivingDetailCard(
+                living: data,
+                onEdit: editable ? () => _openEdit(data) : null,
+              ),
+              // Rubrique suivi du poids (animaux uniquement).
+              if (data.isDog) ...[
+                const SizedBox(height: 12),
+                WeightSection(
+                  livingId: data.id,
+                  api: _livingApi,
+                  currentWeight: data.weight,
+                  refreshToken: _weightRefresh,
+                  onTap: () => _openWeight(data),
+                ),
+              ],
+            ],
           );
         } else {
           child = const LivingDetailCardSkeleton(
