@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/api_config.dart';
 import '../../../core/api_exception.dart';
 import '../models/create_living_request.dart';
+import '../models/health_event.dart';
 import '../models/living_detail.dart';
 import '../models/living_summary.dart';
 import '../models/photo_upload.dart';
@@ -203,6 +204,70 @@ class LivingApi {
       await _dio.delete('/api/living/$livingId/weights/$entryId');
     } on DioException catch (e) {
       debugPrint('ERREUR LIVING API deleteWeight($entryId) : $e');
+      throw _toApiException(e);
+    }
+  }
+
+  // ---------- Carnet de santé ----------
+
+  /// `GET /api/living/{id}/health` -> rappels + historique.
+  Future<HealthSummary> findHealth(int livingId) async {
+    try {
+      final response = await _dio.get('/api/living/$livingId/health');
+      return HealthSummary.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API findHealth($livingId) : $e');
+      throw _toApiException(e);
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API findHealth : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  /// `POST /api/living/{id}/health/events` -> le soin créé (201).
+  Future<HealthEvent> addHealthEvent(
+    int livingId,
+    SaveHealthEventRequest request,
+  ) => _saveHealthEvent(
+    () => _dio.post(
+      '/api/living/$livingId/health/events',
+      data: request.toJson(),
+    ),
+  );
+
+  /// `PUT /api/living/{id}/health/events/{eventId}` -> le soin modifié.
+  Future<HealthEvent> updateHealthEvent(
+    int livingId,
+    int eventId,
+    SaveHealthEventRequest request,
+  ) => _saveHealthEvent(
+    () => _dio.put(
+      '/api/living/$livingId/health/events/$eventId',
+      data: request.toJson(),
+    ),
+  );
+
+  Future<HealthEvent> _saveHealthEvent(
+    Future<Response<dynamic>> Function() call,
+  ) async {
+    try {
+      final response = await call();
+      return HealthEvent.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API saveHealthEvent : $e');
+      throw _toApiException(e);
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API saveHealthEvent : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  /// `DELETE /api/living/{id}/health/events/{eventId}` (204).
+  Future<void> deleteHealthEvent(int livingId, int eventId) async {
+    try {
+      await _dio.delete('/api/living/$livingId/health/events/$eventId');
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API deleteHealthEvent($eventId) : $e');
       throw _toApiException(e);
     }
   }

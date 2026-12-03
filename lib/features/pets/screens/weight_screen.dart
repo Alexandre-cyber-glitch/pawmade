@@ -8,6 +8,7 @@ import '../models/weight_entry.dart';
 import '../service/living_api.dart';
 import '../widgets/edit/edit_form_fields.dart'
     show SectionLabel, formatDisplayDate;
+import '../widgets/common/paw_widgets.dart';
 import '../widgets/weight/add_weight_sheet.dart';
 import '../widgets/weight/weight_chart.dart';
 
@@ -88,30 +89,12 @@ class _WeightScreenState extends State<WeightScreen> {
     _snack('${formatKg(entry.weight)} saved');
   }
 
-  Future<bool> _confirmDelete(WeightEntry entry) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: PawColors.cream,
-        title: const Text('Delete this weigh-in?'),
-        content: Text(
-          '${formatKg(entry.weight)} on ${formatDisplayDate(entry.measuredOn)}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: PawColors.error),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    return ok ?? false;
-  }
+  Future<bool> _confirmDelete(WeightEntry entry) => confirmDelete(
+    context,
+    title: 'Delete this weigh-in?',
+    content:
+        '${formatKg(entry.weight)} on ${formatDisplayDate(entry.measuredOn)}',
+  );
 
   Future<void> _delete(WeightEntry entry) async {
     // Retiré tout de suite de l'écran ; remis si le back refuse.
@@ -136,16 +119,7 @@ class _WeightScreenState extends State<WeightScreen> {
     }
   }
 
-  void _snack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: PawColors.textDark,
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
+  void _snack(String message) => showPawSnackBar(context, message);
 
   @override
   Widget build(BuildContext context) {
@@ -180,20 +154,13 @@ class _WeightScreenState extends State<WeightScreen> {
           }
           if (snapshot.hasError) {
             final error = snapshot.error;
-            return _Message(
+            return PawMessage(
               icon: Icons.cloud_off_rounded,
               title: 'Cannot load the weigh-ins',
               text: error is ApiException
                   ? error.message
                   : 'Check your connection.',
-              action: FilledButton.icon(
-                onPressed: () => setState(_load),
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Réessayer'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: PawColors.caramel,
-                ),
-              ),
+              action: PawRetryButton(onPressed: () => setState(_load)),
             );
           }
           return RefreshIndicator(
@@ -211,7 +178,7 @@ class _WeightScreenState extends State<WeightScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       children: const [
         SizedBox(height: 80),
-        _Message(
+        PawMessage(
           icon: Icons.monitor_weight_outlined,
           title: 'No weigh-ins yet',
           text: 'Add the first one with the button below.',
@@ -231,7 +198,7 @@ class _WeightScreenState extends State<WeightScreen> {
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
       children: [
         // ---------- Poids actuel ----------
-        _Card(
+        PawCard(
           child: Row(
             children: [
               Expanded(
@@ -272,7 +239,7 @@ class _WeightScreenState extends State<WeightScreen> {
         const SizedBox(height: 14),
 
         // ---------- Graphique ----------
-        _Card(
+        PawCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -371,15 +338,7 @@ class _HistoryTile extends StatelessWidget {
         direction: DismissDirection.endToStart,
         confirmDismiss: (_) => confirmDelete(),
         onDismissed: (_) => onDeleted(),
-        background: Container(
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.only(right: 20),
-          decoration: BoxDecoration(
-            color: PawColors.error.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: const Icon(Icons.delete_outline, color: PawColors.error),
-        ),
+        background: const DeleteSwipeBackground(),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
@@ -477,77 +436,6 @@ class _DeltaChip extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  final Widget child;
-
-  const _Card({required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String text;
-  final Widget? action;
-
-  const _Message({
-    required this.icon,
-    required this.title,
-    required this.text,
-    this.action,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 48, color: PawColors.caramel),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: PawColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600),
-            ),
-            if (action != null) ...[const SizedBox(height: 14), action!],
-          ],
-        ),
       ),
     );
   }

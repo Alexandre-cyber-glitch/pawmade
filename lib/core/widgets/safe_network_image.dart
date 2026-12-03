@@ -25,10 +25,35 @@ class SafeNetworkImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = urls.map(resolveImageUrl).whereType<String>().toList();
-    return _build(resolved, 0);
+    if (resolved.isEmpty) return fallback;
+
+    final pixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _build(resolved, 0, decodeWidthFor(constraints.biggest, pixelRatio)),
+    );
   }
 
-  Widget _build(List<String> resolved, int index) {
+  /// Largeur (en pixels) à laquelle décoder l'image pour cette zone.
+  ///
+  /// Sans ça, une photo de 1600 px est décodée en entier pour un cercle
+  /// de 88 px : beaucoup de mémoire et de temps de décodage pour rien
+  /// (source de lag sur téléphone).
+  ///
+  /// Avec `BoxFit.cover`, une image plus large que la zone est agrandie
+  /// jusqu'à remplir la hauteur : on prévoit donc une image jusqu'à 2x
+  /// plus large que haute (format de nos covers), sinon elle serait floue.
+  /// `null` = taille inconnue (zone infinie) : décodage normal.
+  @visibleForTesting
+  static int? decodeWidthFor(Size box, double pixelRatio) {
+    if (!box.width.isFinite || !box.height.isFinite || box.isEmpty) {
+      return null;
+    }
+    final logical = box.width > box.height * 2 ? box.width : box.height * 2;
+    return (logical * pixelRatio).ceil();
+  }
+
+  Widget _build(List<String> resolved, int index, int? cacheWidth) {
     if (index >= resolved.length) return fallback;
 
     return Image.network(
@@ -37,6 +62,8 @@ class SafeNetworkImage extends StatelessWidget {
       alignment: alignment,
       width: double.infinity,
       height: double.infinity,
+      cacheWidth: cacheWidth,
+      filterQuality: FilterQuality.medium,
       gaplessPlayback: true,
       // Tant que la première image n'est pas décodée : fallback.
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
@@ -44,7 +71,7 @@ class SafeNetworkImage extends StatelessWidget {
       // Échec de chargement : on tente l'URL suivante, sinon fallback.
       errorBuilder: (context, error, stackTrace) {
         debugPrint('Image KO (${resolved[index]}) : $error');
-        return _build(resolved, index + 1);
+        return _build(resolved, index + 1, cacheWidth);
       },
     );
   }

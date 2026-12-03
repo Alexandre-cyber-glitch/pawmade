@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../models/health_event.dart';
 import '../models/living_detail.dart';
 import '../models/living_summary.dart';
+import '../models/weight_entry.dart';
 import '../service/living_api.dart';
 import '../widgets/living_avatar_item.dart';
 import '../widgets/living_detail_card.dart';
 import '../../../core/theme/paw_colors.dart';
 import '../widgets/edit/add_living_sheet.dart';
 import '../widgets/edit/edit_living_sheet.dart';
+import '../widgets/health/health_section.dart';
 import '../widgets/weight/weight_section.dart';
+import 'health_screen.dart';
 import 'weight_screen.dart';
 
 class MyLivingsScreen extends StatefulWidget {
@@ -40,8 +44,19 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
   /// Re-fetché à chaque clic pour avoir les infos à jour.
   Future<LivingDetail>? _detailFuture;
 
+  /// Derniers détails reçus, par id (voir [_selectLiving]).
+  final _detailCache = <int, LivingDetail>{};
+
+  /// Dernier historique de poids reçu, par id : la rubrique poids
+  /// l'affiche tout de suite au lieu d'être vide pendant le chargement.
+  final _weightCache = <int, List<WeightEntry>>{};
+
   /// Incrémenté pour que la rubrique poids recharge son historique.
   int _weightRefresh = 0;
+
+  /// Même principe pour la rubrique santé.
+  final _healthCache = <int, HealthSummary>{};
+  int _healthRefresh = 0;
 
   /// Défilement de la rangée de cercles.
   final _circlesController = ScrollController();
@@ -118,17 +133,38 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
     _livingsFuture.ignore(); // même raison que dans _selectLiving
   }
 
+  /// Sélectionne un living et va chercher son détail à jour.
+  ///
+  /// Déjà vu ? On affiche tout de suite la version en cache (pas de carte
+  /// vide pendant l'appel réseau, d'où une app plus fluide), puis on la
+  /// remplace par la version fraîche du serveur dès qu'elle arrive.
   void _selectLiving(int id) {
-    final future = _livingApi.findById(id);
+    final cached = _detailCache[id];
+    final fresh = _livingApi.findById(id).then(_remember);
     // L'erreur peut arriver avant que le FutureBuilder ne s'abonne :
     // on la marque comme "gérée" (le FutureBuilder la reçoit quand même
     // et affiche le message + Réessayer).
-    future.ignore();
+    fresh.ignore();
+
     setState(() {
       _selectedId = id;
-      _detailFuture = future;
+      _detailFuture = cached == null ? fresh : Future.value(cached);
     });
+
+    if (cached != null) {
+      fresh.then(
+        (detail) {
+          if (_selectedId == id) _applyDetail(detail);
+        },
+        onError: (_) {
+          // Hors ligne : on garde la version en cache, sans message.
+        },
+      );
+    }
   }
+
+  LivingDetail _remember(LivingDetail detail) =>
+      _detailCache[detail.id] = detail;
 
   Future<void> _refresh() async {
     setState(_loadLivings);
@@ -184,14 +220,28 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
     );
   }
 
+  /// Carnet de santé ; au retour, la rubrique Health recharge ses rappels.
+  Future<void> _openHealth(LivingDetail living) {
+    return openHealthScreen(
+      context,
+      living: living,
+      api: _livingApi,
+      onChanged: () {
+        if (mounted) setState(() => _healthRefresh++);
+      },
+    );
+  }
+
   /// Remplace le détail affiché et met à jour le cercle correspondant.
   void _applyDetail(LivingDetail updated) {
     if (!mounted) return;
+    final previous = _detailCache[updated.id];
+    _remember(updated);
     setState(() {
       if (updated.id == _selectedId) {
         _detailFuture = Future.value(updated);
-        // Le poids a pu changer (pesée créée côté back) : mini-courbe à jour.
-        _weightRefresh++;
+        // Poids changé (pesée créée côté back) : mini-courbe à recharger.
+        if (previous?.weight != updated.weight) _weightRefresh++;
       }
       _livings = [
         for (final l in _livings ?? <LivingSummary>[])
@@ -216,7 +266,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       setState(() {
         _livings = [...livings, LivingSummary.fromDetail(created)];
         _selectedId = created.id;
-        _detailFuture = Future.value(created); // déjà à jour, pas de GET
+        _detailFuture = Future.value(_remember(created)); // pas de GET
       });
       final index = livings.length;
       WidgetsBinding.instance.addPostFrameCallback(
@@ -375,7 +425,11 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       builder: (context, snapshot) {
         final Widget child;
         final waiting = snapshot.connectionState != ConnectionState.done;
-        final data = snapshot.data;
+        // Si le FutureBuilder montre encore l'ancien living (première image
+        // après un changement), on prend la version en cache du nouveau.
+        final data = snapshot.data?.id == _selectedId
+            ? snapshot.data
+            : _detailCache[_selectedId];
 
         if (!waiting && snapshot.hasError) {
           child = LivingDetailCardSkeleton(
@@ -405,7 +459,16 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                   api: _livingApi,
                   currentWeight: data.weight,
                   refreshToken: _weightRefresh,
+                  cache: _weightCache,
                   onTap: () => _openWeight(data),
+                ),
+                const SizedBox(height: 10),
+                HealthSection(
+                  livingId: data.id,
+                  api: _livingApi,
+                  refreshToken: _healthRefresh,
+                  cache: _healthCache,
+                  onTap: () => _openHealth(data),
                 ),
               ],
             ],

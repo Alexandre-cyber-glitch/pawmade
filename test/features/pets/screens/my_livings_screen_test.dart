@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
+import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/living_detail.dart';
 import 'package:pawmade/features/pets/models/living_summary.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
 import 'package:pawmade/features/pets/models/weight_entry.dart';
+import 'package:pawmade/features/pets/widgets/health/health_section.dart';
 import 'package:pawmade/features/pets/widgets/weight/weight_section.dart';
 import 'package:pawmade/features/pets/screens/my_livings_screen.dart';
 import 'package:pawmade/features/pets/service/living_api.dart';
@@ -63,6 +65,30 @@ class FakeScreenApi extends LivingApi {
   Future<LivingDetail> update(int id, UpdateLivingRequest request) async {
     final json = request.toJson();
     return LivingDetail.fromJson({...json, 'id': id});
+  }
+
+  int findHealthCalls = 0;
+
+  @override
+  Future<HealthSummary> findHealth(int livingId) async {
+    findHealthCalls++;
+    final now = DateTime.now();
+    return HealthSummary(
+      upcoming: [
+        UpcomingCare(
+          eventId: 5,
+          type: HealthCareType.deworming,
+          dueOn: DateTime(now.year, now.month, now.day - 2),
+        ),
+      ],
+      history: [
+        HealthEvent(
+          id: 5,
+          type: HealthCareType.deworming,
+          doneOn: DateTime(now.year, now.month - 3, now.day - 2),
+        ),
+      ],
+    );
   }
 
   int findWeightsCalls = 0;
@@ -419,6 +445,87 @@ void main() {
 
       expect(find.text('Warm Waffle · Weight'), findsOneWidget);
       expect(find.text('Add weigh-in'), findsOneWidget);
+    });
+  });
+
+  group('rubrique santé', () {
+    testWidgets('chien : rappel le plus urgent, en retard', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HealthSection), findsOneWidget);
+      expect(find.text('Deworming · Overdue by 2 days'), findsOneWidget);
+      expect(api.findHealthCalls, 1);
+    });
+
+    testWidgets('plante : pas de rubrique santé', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.tap(circle('Albert'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HealthSection), findsNothing);
+    });
+
+    testWidgets('tap : ouvre le carnet de santé', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(HealthSection));
+      await tester.tap(find.byType(HealthSection));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Warm Waffle · Health'), findsOneWidget);
+      expect(find.text('Add care'), findsOneWidget);
+    });
+  });
+
+  group('fluidité (cache)', () {
+    testWidgets(
+      'revenir sur un animal déjà vu : carte immédiate, puis à jour',
+      (tester) async {
+        final api = FakeScreenApi();
+        await pumpScreen(tester, api);
+        await tester.pumpAndSettle();
+        await tester.tap(circle('Albert'));
+        await tester.pumpAndSettle();
+
+        // Le serveur répond lentement pour Warm Waffle.
+        final slow = Completer<LivingDetail>();
+        api.onFindById = (id) => slow.future;
+        await tester.tap(circle('Warm Waffle'));
+        await tester.pump();
+
+        // Pas de carte vide : la version en cache s'affiche tout de suite.
+        expect(cardText('Warm Waffle'), findsOneWidget);
+        expect(find.byType(LivingDetailCardSkeleton), findsNothing);
+
+        // Puis la version fraîche du serveur la remplace.
+        slow.complete(LivingDetail(id: 1, name: 'Warm Waffle 2', type: 'DOG'));
+        await tester.pumpAndSettle();
+        expect(cardText('Warm Waffle 2'), findsOneWidget);
+        expect(api.findByIdCalls, [1, 2, 1]);
+      },
+    );
+
+    testWidgets('hors ligne : la version en cache reste affichée', (
+      tester,
+    ) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+      await tester.tap(circle('Albert'));
+      await tester.pumpAndSettle();
+
+      api.onFindById = (_) async => throw const ApiException('down');
+      await tester.tap(circle('Warm Waffle'));
+      await tester.pumpAndSettle();
+
+      expect(cardText('Warm Waffle'), findsOneWidget);
+      expect(find.text('Impossible de charger le détail'), findsNothing);
     });
   });
 }

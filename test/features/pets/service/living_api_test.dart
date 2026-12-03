@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
+import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/photo_upload.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
 import 'package:pawmade/features/pets/models/weight_entry.dart';
@@ -100,6 +101,101 @@ void main() {
       expect(server.requests.single.path, '/api/living/1');
       expect(detail.name, 'Warm Waffle');
       expect(detail.breed, 'GOLDEN_RETRIEVER');
+    });
+  });
+
+  group('santé', () {
+    test('GET /api/living/{id}/health : rappels + historique', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'upcoming': [
+            {
+              'eventId': 4,
+              'type': 'DEWORMING',
+              'label': null,
+              'dueOn': '2027-01-10',
+            },
+          ],
+          'history': [
+            {
+              'id': 4,
+              'type': 'DEWORMING',
+              'label': null,
+              'doneOn': '2026-10-10',
+              'nextDueOn': '2027-01-10',
+              'note': null,
+            },
+          ],
+        }),
+      );
+
+      final summary = await api.findHealth(3);
+
+      expect(server.requests.single.path, '/api/living/3/health');
+      expect(summary.upcoming.single.eventId, 4);
+      expect(summary.history.single.type, HealthCareType.deworming);
+    });
+
+    final request = SaveHealthEventRequest(
+      type: HealthCareType.vaccine,
+      label: 'Rabies',
+      doneOn: DateTime(2026, 12, 3),
+      nextDueOn: DateTime(2027, 12, 3),
+    );
+    const eventJson = {
+      'id': 8,
+      'type': 'VACCINE',
+      'label': 'Rabies',
+      'doneOn': '2026-12-03',
+      'nextDueOn': '2027-12-03',
+      'note': null,
+    };
+
+    test('POST /health/events', () async {
+      final (api, server) = apiWith((_) => jsonResponse(eventJson, 201));
+
+      final event = await api.addHealthEvent(3, request);
+
+      final req = server.requests.single;
+      expect(req.method, 'POST');
+      expect(req.path, '/api/living/3/health/events');
+      expect(req.data, containsPair('type', 'VACCINE'));
+      expect(req.data, containsPair('nextDueOn', '2027-12-03'));
+      expect(event.id, 8);
+    });
+
+    test('PUT /health/events/{id}', () async {
+      final (api, server) = apiWith((_) => jsonResponse(eventJson));
+
+      await api.updateHealthEvent(3, 8, request);
+
+      expect(server.requests.single.method, 'PUT');
+      expect(server.requests.single.path, '/api/living/3/health/events/8');
+    });
+
+    test('DELETE /health/events/{id}', () async {
+      final (api, server) = apiWith((_) => ResponseBody.fromString('', 204));
+
+      await api.deleteHealthEvent(3, 8);
+
+      expect(server.requests.single.method, 'DELETE');
+      expect(server.requests.single.path, '/api/living/3/health/events/8');
+    });
+
+    test('400 du back : message affiché tel quel', () async {
+      final (api, _) = apiWith(
+        (_) => problem(400, 'nextDueOn: must be after doneOn'),
+      );
+      await expectLater(
+        api.addHealthEvent(3, request),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.message,
+            'message',
+            'nextDueOn: must be after doneOn',
+          ),
+        ),
+      );
     });
   });
 

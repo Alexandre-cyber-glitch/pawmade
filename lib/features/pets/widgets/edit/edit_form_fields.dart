@@ -184,6 +184,17 @@ class PawDateField extends StatelessWidget {
   final String? helper;
   final bool enabled;
 
+  /// Date la plus ancienne proposée (défaut : 1980).
+  final DateTime? firstDate;
+
+  /// Date la plus récente proposée. Défaut : aujourd'hui, car la plupart
+  /// des dates sont @PastOrPresent côté back (naissance, pesée, soin).
+  /// Une date de rappel, elle, est dans le futur.
+  final DateTime? lastDate;
+
+  /// Affiche le bouton ✕ pour effacer la date.
+  final bool clearable;
+
   const PawDateField({
     super.key,
     required this.label,
@@ -191,16 +202,25 @@ class PawDateField extends StatelessWidget {
     required this.onChanged,
     this.helper,
     this.enabled = true,
+    this.firstDate,
+    this.lastDate,
+    this.clearable = true,
   });
 
   Future<void> _pick(BuildContext context) async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final first = firstDate ?? DateTime(1980);
+    final last = lastDate ?? today;
+    var initial = value ?? (today.isAfter(last) ? last : today);
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
+
     final picked = await showDatePicker(
       context: context,
-      initialDate: value != null && !value!.isAfter(today) ? value! : today,
-      firstDate: DateTime(1980),
-      lastDate: today, // @PastOrPresent côté back
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
           colorScheme: Theme.of(context).colorScheme.copyWith(
@@ -229,7 +249,7 @@ class PawDateField extends StatelessWidget {
             label,
             helper: helper,
             icon: Icons.calendar_today_outlined,
-            suffixIcon: value != null && enabled
+            suffixIcon: value != null && enabled && clearable
                 ? IconButton(
                     tooltip: 'Clear',
                     icon: Icon(

@@ -21,6 +21,10 @@ class WeightSection extends StatefulWidget {
   final double? currentWeight;
   final int refreshToken;
 
+  /// Historiques déjà reçus, par id de living (partagé par l'écran) :
+  /// affichés tout de suite, puis rafraîchis en arrière-plan.
+  final Map<int, List<WeightEntry>>? cache;
+
   const WeightSection({
     super.key,
     required this.livingId,
@@ -28,6 +32,7 @@ class WeightSection extends StatefulWidget {
     required this.onTap,
     this.currentWeight,
     this.refreshToken = 0,
+    this.cache,
   });
 
   @override
@@ -35,18 +40,22 @@ class WeightSection extends StatefulWidget {
 }
 
 class _WeightSectionState extends State<WeightSection> {
-  /// null = chargement en cours ou erreur (la rubrique reste cliquable).
+  /// null = pas encore reçu, ou erreur (la rubrique reste cliquable).
   List<WeightEntry>? _entries;
 
   @override
   void initState() {
     super.initState();
+    _entries = widget.cache?[widget.livingId];
     _load();
   }
 
   @override
   void didUpdateWidget(WeightSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.livingId != widget.livingId) {
+      _entries = widget.cache?[widget.livingId];
+    }
     if (oldWidget.livingId != widget.livingId ||
         oldWidget.refreshToken != widget.refreshToken) {
       _load();
@@ -57,14 +66,13 @@ class _WeightSectionState extends State<WeightSection> {
     final livingId = widget.livingId;
     try {
       final entries = await widget.api.findWeights(livingId);
+      widget.cache?[livingId] = entries;
       // Ignore une réponse arrivée après un changement d'animal.
       if (mounted && livingId == widget.livingId) {
         setState(() => _entries = entries);
       }
     } catch (_) {
-      if (mounted && livingId == widget.livingId) {
-        setState(() => _entries = null);
-      }
+      // Hors ligne : on garde ce qu'on avait (cache), sinon rien.
     }
   }
 
