@@ -144,31 +144,45 @@ class _WeightScreenState extends State<WeightScreen> {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
-      body: FutureBuilder<List<WeightEntry>>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(
-              child: CircularProgressIndicator(color: PawColors.caramel),
-            );
-          }
-          if (snapshot.hasError) {
-            final error = snapshot.error;
-            return PawMessage(
-              icon: Icons.cloud_off_rounded,
-              title: 'Cannot load the weigh-ins',
-              text: error is ApiException
-                  ? error.message
-                  : 'Check your connection.',
-              action: PawRetryButton(onPressed: () => setState(_load)),
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            color: PawColors.caramel,
-            child: _entries.isEmpty ? _buildEmpty() : _buildContent(),
-          );
-        },
+      body: Column(
+        children: [
+          // Hors ligne : dernières données gardées sur le téléphone.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+            child: OfflineBanner(
+              offline: widget.api.offline,
+              onRetry: _refresh,
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<WeightEntry>>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: PawColors.caramel),
+                  );
+                }
+                if (snapshot.hasError) {
+                  final error = snapshot.error;
+                  return PawMessage(
+                    icon: Icons.cloud_off_rounded,
+                    title: 'Cannot load the weigh-ins',
+                    text: error is ApiException
+                        ? error.message
+                        : 'Check your connection.',
+                    action: PawRetryButton(onPressed: () => setState(_load)),
+                  );
+                }
+                return RefreshIndicator(
+                  onRefresh: _refresh,
+                  color: PawColors.caramel,
+                  child: _entries.isEmpty ? _buildEmpty() : _buildContent(),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

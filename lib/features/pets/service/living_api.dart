@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/api_config.dart';
+import '../../../core/cache/json_cache.dart';
 import '../../../core/api_exception.dart';
 import '../models/create_living_request.dart';
 import '../models/health_event.dart';
@@ -16,10 +19,19 @@ class LivingApi {
 
   final Dio _dio;
 
-  /// [dio] est optionnel : les tests en passent un avec un faux adaptateur
-  /// HTTP pour simuler les réponses du back sans serveur.
-  LivingApi({Dio? dio})
-    : _dio =
+  /// Dernières réponses des lectures (GET), réutilisées hors ligne.
+  final JsonCache _cache;
+
+  /// `true` quand le serveur est injoignable et que l'appli affiche
+  /// des données gardées en mémoire. Repasse à `false` dès qu'un appel
+  /// réussit. Les écrans l'écoutent pour afficher le bandeau "hors ligne".
+  final ValueNotifier<bool> offline = ValueNotifier(false);
+
+  /// [dio] et [cache] sont optionnels : les tests passent un faux
+  /// adaptateur HTTP et un cache en mémoire.
+  LivingApi({Dio? dio, JsonCache? cache})
+    : _cache = cache ?? SharedPrefsJsonCache(),
+      _dio =
           dio ??
           Dio(
             BaseOptions(
@@ -29,40 +41,85 @@ class LivingApi {
             ),
           );
 
-  /// `GET /api/living` -> liste légère pour les cercles.
-  Future<List<LivingSummary>> findAll() async {
+  /// GET avec mémoire :
+  /// - réussite -> la réponse est gardée (sur le téléphone) et renvoyée ;
+  /// - serveur injoignable -> on renvoie la dernière réponse gardée
+  ///   (et [offline] passe à true) au lieu d'une erreur ;
+  /// - rien de gardé, ou vraie erreur du back (404, 500…) -> [ApiException].
+  ///
+  /// [parse] lit le JSON ; il sert aussi à vérifier la réponse avant de la
+  /// garder (on ne garde jamais une réponse illisible).
+  Future<T> _cachedGet<T>(String path, T Function(dynamic json) parse) async {
     try {
-      final response = await _dio.get('/api/living');
-      final List<dynamic> data = response.data['livings'];
-      return data
-          .map((json) => LivingSummary.fromJson(json as Map<String, dynamic>))
-          .toList();
-    } catch (e, stackTrace) {
-      debugPrint('ERREUR LIVING API findAll : $e\n$stackTrace');
+      final response = await _dio.get(path);
+      final value = parse(response.data);
+      offline.value = false;
+      await _cache.write(path, jsonEncode(response.data));
+      return value;
+    } on DioException catch (e) {
+      if (_isUnreachable(e)) {
+        final saved = await _cache.read(path);
+        if (saved != null) {
+          try {
+            final value = parse(jsonDecode(saved));
+            debugPrint('Hors ligne : $path servi depuis le cache');
+            offline.value = true;
+            return value;
+          } catch (_) {
+            // Cache abîmé : on continue vers l'erreur normale.
+          }
+        }
+        offline.value = true;
+        throw const ApiException(
+          "You're offline and this hasn't been saved on your phone yet.",
+        );
+      }
+      debugPrint('ERREUR LIVING API GET $path : $e');
+      throw _toApiException(e);
+    } on ApiException {
       rethrow;
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API GET $path : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
     }
   }
 
-  /// `GET /api/living/{id}` -> détail complet pour la carte.
-  Future<LivingDetail> findById(int id) async {
-    try {
-      final response = await _dio.get('/api/living/$id');
-      return LivingDetail.fromJson(
-        response.data['living'] as Map<String, dynamic>,
-      );
-    } catch (e, stackTrace) {
-      debugPrint('ERREUR LIVING API findById($id) : $e\n$stackTrace');
-      rethrow;
-    }
+  /// Après une écriture réussie (création, édition, photo), le back renvoie
+  /// la fiche à jour : on la garde aussi, pour qu'une coupure juste après
+  /// ne réaffiche pas l'ancienne version.
+  Future<LivingDetail> _rememberDetail(dynamic json) async {
+    final living = json['living'] as Map<String, dynamic>;
+    final detail = LivingDetail.fromJson(living);
+    await _cache.write(
+      '/api/living/${detail.id}',
+      jsonEncode({'living': living}),
+    );
+    return detail;
   }
+
+  /// Pas de réponse du tout : serveur éteint, pas de réseau, délai dépassé.
+  /// (Un 404 ou un 500, eux, sont de vraies réponses du back.)
+  static bool _isUnreachable(DioException e) => e.response == null;
+
+  /// `GET /api/living` -> liste légère pour les cercles.
+  Future<List<LivingSummary>> findAll() => _cachedGet('/api/living', (json) {
+    final List<dynamic> data = json['livings'];
+    return data
+        .map((e) => LivingSummary.fromJson(e as Map<String, dynamic>))
+        .toList();
+  });
+
+  /// `GET /api/living/{id}` -> détail complet pour la carte.
+  Future<LivingDetail> findById(int id) => _cachedGet(
+    '/api/living/$id',
+    (json) => LivingDetail.fromJson(json['living'] as Map<String, dynamic>),
+  );
 
   /// `POST /api/living` -> 201 + le détail du living créé.
   Future<LivingDetail> create(CreateLivingRequest request) async {
     try {
       final response = await _dio.post('/api/living', data: request.toJson());
-      return LivingDetail.fromJson(
-        response.data['living'] as Map<String, dynamic>,
-      );
+      return _rememberDetail(response.data);
     } on DioException catch (e) {
       debugPrint('ERREUR LIVING API create : $e');
       throw _toApiException(e);
@@ -80,9 +137,7 @@ class LivingApi {
         '/api/living/$id',
         data: request.toJson(),
       );
-      return LivingDetail.fromJson(
-        response.data['living'] as Map<String, dynamic>,
-      );
+      return _rememberDetail(response.data);
     } on DioException catch (e) {
       debugPrint('ERREUR LIVING API update($id) : $e');
       throw _toApiException(e);
@@ -146,9 +201,7 @@ class LivingApi {
         '/api/living/$livingId/${slot.path}',
         data: {'photoId': photoId},
       );
-      return LivingDetail.fromJson(
-        response.data['living'] as Map<String, dynamic>,
-      );
+      return _rememberDetail(response.data);
     } on DioException catch (e) {
       debugPrint('ERREUR LIVING API setPhoto($livingId, ${slot.path}) : $e');
       throw _toApiException(e);
@@ -162,21 +215,13 @@ class LivingApi {
 
   /// `GET /api/living/{id}/weights` -> pesées, de la plus ancienne
   /// à la plus récente.
-  Future<List<WeightEntry>> findWeights(int livingId) async {
-    try {
-      final response = await _dio.get('/api/living/$livingId/weights');
-      final List<dynamic> data = response.data['entries'];
-      return data
-          .map((json) => WeightEntry.fromJson(json as Map<String, dynamic>))
-          .toList();
-    } on DioException catch (e) {
-      debugPrint('ERREUR LIVING API findWeights($livingId) : $e');
-      throw _toApiException(e);
-    } catch (e, stackTrace) {
-      debugPrint('ERREUR LIVING API findWeights : $e\n$stackTrace');
-      throw const ApiException('Something went wrong. Please try again.');
-    }
-  }
+  Future<List<WeightEntry>> findWeights(int livingId) =>
+      _cachedGet('/api/living/$livingId/weights', (json) {
+        final List<dynamic> data = json['entries'];
+        return data
+            .map((e) => WeightEntry.fromJson(e as Map<String, dynamic>))
+            .toList();
+      });
 
   /// `POST /api/living/{id}/weights` -> la pesée créée (201).
   Future<WeightEntry> addWeight(
@@ -211,18 +256,10 @@ class LivingApi {
   // ---------- Carnet de santé ----------
 
   /// `GET /api/living/{id}/health` -> rappels + historique.
-  Future<HealthSummary> findHealth(int livingId) async {
-    try {
-      final response = await _dio.get('/api/living/$livingId/health');
-      return HealthSummary.fromJson(response.data as Map<String, dynamic>);
-    } on DioException catch (e) {
-      debugPrint('ERREUR LIVING API findHealth($livingId) : $e');
-      throw _toApiException(e);
-    } catch (e, stackTrace) {
-      debugPrint('ERREUR LIVING API findHealth : $e\n$stackTrace');
-      throw const ApiException('Something went wrong. Please try again.');
-    }
-  }
+  Future<HealthSummary> findHealth(int livingId) => _cachedGet(
+    '/api/living/$livingId/health',
+    (json) => HealthSummary.fromJson(json as Map<String, dynamic>),
+  );
 
   /// `POST /api/living/{id}/health/events` -> le soin créé (201).
   Future<HealthEvent> addHealthEvent(
@@ -284,7 +321,9 @@ class LivingApi {
       400 => ApiException('Some fields are invalid.', statusCode: status),
       404 => ApiException('This pet no longer exists.', statusCode: status),
       413 => ApiException('Image too large (max 10 MB).', statusCode: status),
-      null => const ApiException('Server unreachable. Check your connection.'),
+      null => const ApiException(
+        "You're offline: changes can't be saved right now.",
+      ),
       _ => ApiException('Server error ($status).', statusCode: status),
     };
   }

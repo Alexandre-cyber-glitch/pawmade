@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../../../../core/theme/paw_colors.dart';
 
@@ -156,4 +157,73 @@ void showPawSnackBar(BuildContext context, String message) {
       duration: const Duration(seconds: 2),
     ),
   );
+}
+
+/// Bandeau "hors ligne" : visible quand [offline] vaut true, c'est-à-dire
+/// quand l'écran montre les dernières données gardées sur le téléphone.
+/// Un tap relance le chargement ([onRetry]).
+class OfflineBanner extends StatelessWidget {
+  final ValueListenable<bool> offline;
+  final VoidCallback? onRetry;
+
+  const OfflineBanner({super.key, required this.offline, this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: offline,
+      builder: (context, isOffline, _) => AnimatedSize(
+        duration: const Duration(milliseconds: 200),
+        child: !isOffline
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Material(
+                  key: const ValueKey('offline_banner'),
+                  color: PawColors.textDark,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: onRetry,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.cloud_off_rounded,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Offline · showing saved data',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          if (onRetry != null)
+                            const Text(
+                              'Retry',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: PawColors.caramel,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
 }

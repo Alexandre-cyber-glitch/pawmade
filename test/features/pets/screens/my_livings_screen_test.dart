@@ -528,4 +528,19 @@ void main() {
       expect(find.text('Impossible de charger le détail'), findsNothing);
     });
   });
+
+  testWidgets('hors ligne : bandeau visible, données gardées affichées', (
+    tester,
+  ) async {
+    final api = FakeScreenApi();
+    await pumpScreen(tester, api);
+    await tester.pumpAndSettle();
+    expect(find.text('Offline · showing saved data'), findsNothing);
+
+    api.offline.value = true; // l'API sert sa mémoire
+    await tester.pumpAndSettle();
+
+    expect(find.text('Offline · showing saved data'), findsOneWidget);
+    expect(cardText('Warm Waffle'), findsOneWidget);
+  });
 }

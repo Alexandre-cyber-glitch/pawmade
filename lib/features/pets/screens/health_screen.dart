@@ -143,31 +143,47 @@ class _HealthScreenState extends State<HealthScreen> {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
-      body: FutureBuilder<HealthSummary>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(
-              child: CircularProgressIndicator(color: PawColors.caramel),
-            );
-          }
-          if (snapshot.hasError) {
-            final error = snapshot.error;
-            return PawMessage(
-              icon: Icons.cloud_off_rounded,
-              title: 'Cannot load the health record',
-              text: error is ApiException
-                  ? error.message
-                  : 'Check your connection.',
-              action: PawRetryButton(onPressed: () => setState(_load)),
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            color: PawColors.caramel,
-            child: _summary.history.isEmpty ? _buildEmpty() : _buildContent(),
-          );
-        },
+      body: Column(
+        children: [
+          // Hors ligne : dernières données gardées sur le téléphone.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+            child: OfflineBanner(
+              offline: widget.api.offline,
+              onRetry: _refresh,
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<HealthSummary>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: PawColors.caramel),
+                  );
+                }
+                if (snapshot.hasError) {
+                  final error = snapshot.error;
+                  return PawMessage(
+                    icon: Icons.cloud_off_rounded,
+                    title: 'Cannot load the health record',
+                    text: error is ApiException
+                        ? error.message
+                        : 'Check your connection.',
+                    action: PawRetryButton(onPressed: () => setState(_load)),
+                  );
+                }
+                return RefreshIndicator(
+                  onRefresh: _refresh,
+                  color: PawColors.caramel,
+                  child: _summary.history.isEmpty
+                      ? _buildEmpty()
+                      : _buildContent(),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
+import 'package:pawmade/core/cache/json_cache.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
 import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/photo_upload.dart';
@@ -60,12 +61,13 @@ const dogJson = {
 
 /// Crée une [LivingApi] branchée sur le faux serveur.
 (LivingApi, FakeAdapter) apiWith(
-  ResponseBody Function(RequestOptions request) handler,
-) {
+  ResponseBody Function(RequestOptions request) handler, {
+  JsonCache? cache,
+}) {
   final adapter = FakeAdapter(handler);
   final dio = Dio(BaseOptions(baseUrl: 'http://test'))
     ..httpClientAdapter = adapter;
-  return (LivingApi(dio: dio), adapter);
+  return (LivingApi(dio: dio, cache: cache ?? MemoryJsonCache()), adapter);
 }
 
 void main() {
@@ -90,7 +92,10 @@ void main() {
 
     test('findAll : erreur propagée (l\'écran affiche "Réessayer")', () {
       final (api, _) = apiWith((_) => problem(500, 'boom'));
-      expect(api.findAll(), throwsA(isA<DioException>()));
+      expect(
+        api.findAll(),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 500)),
+      );
     });
 
     test('findById : GET /api/living/{id}, lit "living"', () async {
@@ -367,7 +372,7 @@ void main() {
           isA<ApiException>().having(
             (e) => e.message,
             'message',
-            'Server unreachable. Check your connection.',
+            "You're offline: changes can't be saved right now.",
           ),
         ),
       );

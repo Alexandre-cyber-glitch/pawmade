@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
+import '../cache/persistent_network_image.dart';
 import '../image_url.dart';
 
-/// `Image.network` qui ne casse jamais :
+/// Image réseau qui ne casse jamais (et reste visible hors ligne) :
 /// URL nulle, vide, invalide, 404, pas une image, CORS bloqué…
 /// -> on affiche [fallback] à la place.
 ///
@@ -56,13 +58,21 @@ class SafeNetworkImage extends StatelessWidget {
   Widget _build(List<String> resolved, int index, int? cacheWidth) {
     if (index >= resolved.length) return fallback;
 
-    return Image.network(
-      resolved[index],
+    return Image(
+      // Gardée sur le téléphone (visible hors ligne), puis décodée à la
+      // taille d'affichage.
+      image: ResizeImage.resizeIfNeeded(
+        cacheWidth,
+        null,
+        // Web : le navigateur garde déjà les photos (Cache-Control immutable).
+        kIsWeb
+            ? NetworkImage(resolved[index]) as ImageProvider
+            : PersistentNetworkImage(resolved[index]),
+      ),
       fit: fit,
       alignment: alignment,
       width: double.infinity,
       height: double.infinity,
-      cacheWidth: cacheWidth,
       filterQuality: FilterQuality.medium,
       gaplessPlayback: true,
       // Tant que la première image n'est pas décodée : fallback.

@@ -8,6 +8,7 @@ import '../service/living_api.dart';
 import '../widgets/living_avatar_item.dart';
 import '../widgets/living_detail_card.dart';
 import '../../../core/theme/paw_colors.dart';
+import '../widgets/common/paw_widgets.dart';
 import '../widgets/edit/add_living_sheet.dart';
 import '../widgets/edit/edit_living_sheet.dart';
 import '../widgets/health/health_section.dart';
@@ -381,6 +382,9 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
             ),
 
             const SizedBox(height: 16),
+
+            // Hors ligne : on montre les dernières données gardées.
+            OfflineBanner(offline: _livingApi.offline, onRetry: _refresh),
 
             // Cercles (stories)
             SizedBox(
