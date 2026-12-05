@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../models/app_alert.dart';
 import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
 import '../models/living_detail.dart';
 import '../models/living_summary.dart';
+import '../models/watering.dart';
 import '../models/weight_entry.dart';
 import '../service/living_api.dart';
 import '../widgets/living_avatar_item.dart';
@@ -13,12 +15,17 @@ import '../../../core/theme/paw_colors.dart';
 import '../widgets/common/paw_widgets.dart';
 import '../widgets/edit/add_living_sheet.dart';
 import '../widgets/edit/edit_living_sheet.dart';
+import '../widgets/alerts/alert_bell.dart';
 import '../widgets/gallery/gallery_section.dart';
 import '../widgets/health/health_section.dart';
+import '../widgets/watering/water_now.dart';
+import '../widgets/watering/watering_section.dart';
 import '../widgets/weight/weight_section.dart';
+import 'alerts_screen.dart';
 import 'all_photos_screen.dart';
 import 'gallery_screen.dart';
 import 'health_screen.dart';
+import 'watering_screen.dart';
 import 'weight_screen.dart';
 
 class MyLivingsScreen extends StatefulWidget {
@@ -67,6 +74,14 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
   /// Et pour la rubrique photos.
   final _galleryCache = <int, List<GalleryPhoto>>{};
   int _galleryRefresh = 0;
+
+  /// Arrosage des plantes (même principe que les autres rubriques).
+  final _wateringCache = <int, WateringHistory>{};
+  int _wateringRefresh = 0;
+
+  /// Alertes : compteurs de la cloche et points rouges des cercles.
+  /// null tant qu'elles ne sont pas chargées.
+  AlertsSummary? _alerts;
 
   /// Défilement de la rangée de cercles.
   final _circlesController = ScrollController();
@@ -141,6 +156,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       return livings;
     });
     _livingsFuture.ignore(); // même raison que dans _selectLiving
+    _loadAlerts();
   }
 
   /// Sélectionne un living et va chercher son détail à jour.
@@ -201,6 +217,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
     if (updated == null || !mounted) return;
 
     _applyDetail(updated);
+    _loadAlerts(); // fréquence d'arrosage ou naissance ont pu changer
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -240,6 +257,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       api: _livingApi,
       onChanged: () {
         if (mounted) setState(() => _healthRefresh++);
+        _loadAlerts();
       },
     );
   }
@@ -324,7 +342,58 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       _selectLiving(remaining[index.clamp(0, remaining.length - 1)].id);
     }
     showPawSnackBar(context, '$name deleted');
+    _loadAlerts();
   }
+
+  /// Recharge les alertes (cloche + points rouges). Appelé après chaque
+  /// action qui peut en créer ou en faire disparaître.
+  Future<void> _loadAlerts() async {
+    try {
+      final alerts = await _livingApi.findAlerts();
+      if (mounted) setState(() => _alerts = alerts);
+    } catch (_) {
+      // Pas d'alertes (hors ligne sans mémoire) : la cloche reste neutre.
+    }
+  }
+
+  /// Écran des alertes ; une alerte traitée rafraîchit la cloche et les
+  /// rubriques santé / arrosage de l'animal affiché.
+  Future<void> _openAlerts() {
+    return openAlertsScreen(
+      context,
+      api: _livingApi,
+      onChanged: () {
+        if (mounted) {
+          setState(() {
+            _healthRefresh++;
+            _wateringRefresh++;
+          });
+        }
+        _loadAlerts();
+      },
+    );
+  }
+
+  /// Arrosage changé (rubrique, historique ou alerte).
+  void _wateringChanged() {
+    if (mounted) setState(() => _wateringRefresh++);
+    _loadAlerts();
+  }
+
+  Future<void> _waterNow(LivingDetail plant) => waterNow(
+    context,
+    api: _livingApi,
+    livingId: plant.id,
+    name: plant.name,
+    onChanged: _wateringChanged,
+  );
+
+  Future<void> _openWatering(LivingDetail plant) => openWateringScreen(
+    context,
+    living: plant,
+    api: _livingApi,
+    onChanged: _wateringChanged,
+  );
 
   /// Remplace le détail affiché et met à jour le cercle correspondant.
   void _applyDetail(LivingDetail updated) {
@@ -367,6 +436,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
         (_) => _scrollToCircle(index),
       );
     }
+    _loadAlerts(); // nouvel animal : peut-être une plante à arroser
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -434,6 +504,8 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                   LivingAvatarItem(
                     living: living,
                     isSelected: living.id == _selectedId,
+                    hasAlert:
+                        _alerts?.overdueLivingIds.contains(living.id) ?? false,
                     onTap: () => _selectLiving(living.id),
                     onLongPress: () => _deleteLiving(living.id, living.name),
                   ),
@@ -478,6 +550,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                     ),
                   ),
                 ),
+                AlertBell(summary: _alerts, onPressed: _openAlerts),
                 IconButton(
                   tooltip: 'All photos',
                   onPressed: _openAllPhotos,
@@ -581,6 +654,19 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                   refreshToken: _healthRefresh,
                   cache: _healthCache,
                   onTap: () => _openHealth(data),
+                ),
+              ],
+              // Arrosage (plantes uniquement).
+              if (data.isPlant) ...[
+                const SizedBox(height: 12),
+                WateringSection(
+                  livingId: data.id,
+                  api: _livingApi,
+                  frequencyDays: data.wateringFrequencyDays,
+                  refreshToken: _wateringRefresh,
+                  cache: _wateringCache,
+                  onTap: () => _openWatering(data),
+                  onWater: () => _waterNow(data),
                 ),
               ],
               // Galerie photo (chiens et plantes).

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/api_config.dart';
 import '../../../core/cache/json_cache.dart';
 import '../../../core/api_exception.dart';
+import '../models/app_alert.dart';
 import '../models/create_living_request.dart';
 import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
@@ -13,6 +14,7 @@ import '../models/living_detail.dart';
 import '../models/living_summary.dart';
 import '../models/photo_upload.dart';
 import '../models/update_living_request.dart';
+import '../models/watering.dart';
 import '../models/weight_entry.dart';
 
 class LivingApi {
@@ -223,6 +225,50 @@ class LivingApi {
     } catch (e, stackTrace) {
       debugPrint('ERREUR LIVING API setPhoto : $e\n$stackTrace');
       throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  // ---------- Alertes ----------
+
+  /// `GET /api/alerts?days=` -> alertes (en retard + les [days] prochains
+  /// jours) et compteurs de la cloche.
+  Future<AlertsSummary> findAlerts({int days = 30}) => _cachedGet(
+    '/api/alerts?days=$days',
+    (json) => AlertsSummary.fromJson(json as Map<String, dynamic>),
+  );
+
+  // ---------- Arrosage (plantes) ----------
+
+  /// `GET /api/living/{id}/waterings` -> historique + prochain arrosage.
+  Future<WateringHistory> findWaterings(int livingId) => _cachedGet(
+    '/api/living/$livingId/waterings',
+    (json) => WateringHistory.fromJson(json as Map<String, dynamic>),
+  );
+
+  /// `POST /api/living/{id}/waterings` -> l'arrosage créé (201).
+  Future<Watering> addWatering(int livingId, DateTime wateredOn) async {
+    try {
+      final response = await _dio.post(
+        '/api/living/$livingId/waterings',
+        data: wateringRequest(wateredOn),
+      );
+      return Watering.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API addWatering($livingId) : $e');
+      throw _toApiException(e);
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API addWatering : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  /// `DELETE /api/living/{id}/waterings/{wateringId}` (204), ex. "Undo".
+  Future<void> deleteWatering(int livingId, int wateringId) async {
+    try {
+      await _dio.delete('/api/living/$livingId/waterings/$wateringId');
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API deleteWatering($wateringId) : $e');
+      throw _toApiException(e);
     }
   }
 

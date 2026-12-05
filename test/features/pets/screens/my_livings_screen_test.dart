@@ -3,14 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
+import 'package:pawmade/features/pets/models/app_alert.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
 import 'package:pawmade/features/pets/models/gallery_photo.dart';
 import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/living_detail.dart';
 import 'package:pawmade/features/pets/models/living_summary.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
+import 'package:pawmade/features/pets/models/watering.dart';
 import 'package:pawmade/features/pets/models/weight_entry.dart';
 import 'package:pawmade/features/pets/widgets/gallery/gallery_section.dart';
+import 'package:pawmade/features/pets/widgets/watering/watering_section.dart';
 import 'package:pawmade/features/pets/widgets/health/health_section.dart';
 import 'package:pawmade/features/pets/widgets/weight/weight_section.dart';
 import 'package:pawmade/features/pets/screens/my_livings_screen.dart';
@@ -67,6 +70,40 @@ class FakeScreenApi extends LivingApi {
   Future<LivingDetail> update(int id, UpdateLivingRequest request) async {
     final json = request.toJson();
     return LivingDetail.fromJson({...json, 'id': id});
+  }
+
+  AlertsSummary alertsSummary = AlertsSummary(
+    alerts: [
+      AppAlert(
+        key: 'HEALTH:5',
+        type: AlertType.health,
+        status: AlertStatus.overdue,
+        dueOn: DateTime(2026, 12, 1),
+        livingId: 1,
+        livingName: 'Warm Waffle',
+        title: 'Deworming',
+        action: AlertAction.renewCare,
+      ),
+    ],
+    overdue: 1,
+  );
+  int findAlertsCalls = 0;
+  final wateredIds = <int>[];
+
+  @override
+  Future<AlertsSummary> findAlerts({int days = 30}) async {
+    findAlertsCalls++;
+    return alertsSummary;
+  }
+
+  @override
+  Future<WateringHistory> findWaterings(int livingId) async =>
+      const WateringHistory(entries: [], frequencyDays: 7);
+
+  @override
+  Future<Watering> addWatering(int livingId, DateTime wateredOn) async {
+    wateredIds.add(livingId);
+    return Watering(id: 1, wateredOn: wateredOn);
   }
 
   final deletedIds = <int>[];
@@ -716,6 +753,77 @@ void main() {
 
       expect(api.deletedIds, [1]);
       expect(circle('Warm Waffle'), findsNothing);
+    });
+  });
+
+  group('alertes', () {
+    testWidgets('cloche : pastille + point rouge sur le cercle concerné', (
+      tester,
+    ) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Alerts'), findsOneWidget);
+      expect(find.text('1'), findsWidgets); // pastille de la cloche
+      final dot = find.byKey(const ValueKey('alert_dot'));
+      expect(dot, findsOneWidget);
+      expect(
+        find.ancestor(of: dot, matching: find.byType(LivingAvatarItem)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.ancestor(of: dot, matching: find.byType(LivingAvatarItem)),
+          matching: find.text('Warm Waffle'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('rien en retard : pas de point rouge', (tester) async {
+      final api = FakeScreenApi()..alertsSummary = AlertsSummary.empty;
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('alert_dot')), findsNothing);
+    });
+
+    testWidgets('cloche : ouvre l\'écran Alerts', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Alerts'));
+      await tester.pumpAndSettle();
+      expect(find.text('OVERDUE'), findsOneWidget);
+      expect(find.text('Deworming'), findsOneWidget);
+    });
+
+    testWidgets('plante : rubrique Watering, "Watered" en un tap', (
+      tester,
+    ) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.tap(circle('Albert'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WateringSection), findsOneWidget);
+      final callsBefore = api.findAlertsCalls;
+
+      await tester.tap(find.byKey(const ValueKey('water_now_button')));
+      await tester.pumpAndSettle();
+
+      expect(api.wateredIds, [2]);
+      expect(find.text('Albert watered'), findsOneWidget);
+      expect(api.findAlertsCalls, greaterThan(callsBefore)); // cloche à jour
+    });
+
+    testWidgets('chien : pas de rubrique Watering', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+      expect(find.byType(WateringSection), findsNothing);
     });
   });
 }

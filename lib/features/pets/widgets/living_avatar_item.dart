@@ -12,6 +12,9 @@ class LivingAvatarItem extends StatelessWidget {
   /// Appui long (ex. supprimer l'animal).
   final VoidCallback? onLongPress;
 
+  /// Point rouge : une alerte en retard pour cet animal.
+  final bool hasAlert;
+
   static const double size = 88;
 
   const LivingAvatarItem({
@@ -20,6 +23,7 @@ class LivingAvatarItem extends StatelessWidget {
     required this.isSelected,
     required this.onTap,
     this.onLongPress,
+    this.hasAlert = false,
   });
 
   IconData get fallbackIcon {
@@ -49,34 +53,27 @@ class LivingAvatarItem extends StatelessWidget {
         width: size + 8,
         child: Column(
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: size,
-              height: size,
-              padding: EdgeInsets.all(isSelected ? 3 : 0),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white,
-                border: Border.all(
-                  color: isSelected ? caramel : Colors.transparent,
-                  width: 2.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                _circle(fallback, caramel),
+                // Point rouge : une alerte en retard pour cet animal.
+                if (hasAlert)
+                  Positioned(
+                    top: 2,
+                    right: 2,
+                    child: Container(
+                      key: const ValueKey('alert_dot'),
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFC6533F),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2.5),
+                      ),
+                    ),
                   ),
-                ],
-              ),
-              child: ClipOval(
-                child: SizedBox.expand(
-                  child: SafeNetworkImage(
-                    urls: [living.avatarUrl],
-                    fallback: fallback,
-                  ),
-                ),
-              ),
+              ],
             ),
             const SizedBox(height: 8),
             Text(
@@ -95,6 +92,35 @@ class LivingAvatarItem extends StatelessWidget {
               style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _circle(Widget fallback, Color caramel) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(isSelected ? 3 : 0),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+        border: Border.all(
+          color: isSelected ? caramel : Colors.transparent,
+          width: 2.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: SizedBox.expand(
+          child: SafeNetworkImage(urls: [living.avatarUrl], fallback: fallback),
         ),
       ),
     );

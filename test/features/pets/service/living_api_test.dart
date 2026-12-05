@@ -116,6 +116,60 @@ void main() {
     expect(server.requests.single.path, '/api/living/3');
   });
 
+  group('alertes et arrosage', () {
+    test('GET /api/alerts?days=30', () async {
+      final (api, server) = apiWith(
+        (_) =>
+            jsonResponse({'alerts': [], 'overdue': 0, 'today': 0, 'soon': 2}),
+      );
+      final summary = await api.findAlerts();
+      expect(server.requests.single.path, '/api/alerts?days=30');
+      expect(summary.soon, 2);
+    });
+
+    test('GET /api/living/{id}/waterings', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'entries': [],
+          'frequencyDays': 7,
+          'nextDueOn': '2026-12-05',
+        }),
+      );
+      final history = await api.findWaterings(2);
+      expect(server.requests.single.path, '/api/living/2/waterings');
+      expect(history.nextDueOn, DateTime(2026, 12, 5));
+    });
+
+    test('POST arrosage : date au format du back', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({'id': 9, 'wateredOn': '2026-12-05'}, 201),
+      );
+      final w = await api.addWatering(2, DateTime(2026, 12, 5));
+      expect(server.requests.single.method, 'POST');
+      expect(server.requests.single.data, {'wateredOn': '2026-12-05'});
+      expect(w.id, 9);
+    });
+
+    test('DELETE arrosage (Undo)', () async {
+      final (api, server) = apiWith((_) => ResponseBody.fromString('', 204));
+      await api.deleteWatering(2, 9);
+      expect(server.requests.single.path, '/api/living/2/waterings/9');
+    });
+
+    test('chien : message du back', () async {
+      final (api, _) = apiWith(
+        (_) => problem(
+          400,
+          'Living 1 is a DOG: this is only available for plants',
+        ),
+      );
+      await expectLater(
+        api.addWatering(1, DateTime(2026, 12, 5)),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 400)),
+      );
+    });
+  });
+
   group('galerie', () {
     const photoJson = {
       'id': 'abc',
