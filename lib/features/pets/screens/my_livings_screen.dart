@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
 import '../models/living_detail.dart';
 import '../models/living_summary.dart';
@@ -11,8 +12,11 @@ import '../../../core/theme/paw_colors.dart';
 import '../widgets/common/paw_widgets.dart';
 import '../widgets/edit/add_living_sheet.dart';
 import '../widgets/edit/edit_living_sheet.dart';
+import '../widgets/gallery/gallery_section.dart';
 import '../widgets/health/health_section.dart';
 import '../widgets/weight/weight_section.dart';
+import 'all_photos_screen.dart';
+import 'gallery_screen.dart';
 import 'health_screen.dart';
 import 'weight_screen.dart';
 
@@ -58,6 +62,10 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
   /// Même principe pour la rubrique santé.
   final _healthCache = <int, HealthSummary>{};
   int _healthRefresh = 0;
+
+  /// Et pour la rubrique photos.
+  final _galleryCache = <int, List<GalleryPhoto>>{};
+  int _galleryRefresh = 0;
 
   /// Défilement de la rangée de cercles.
   final _circlesController = ScrollController();
@@ -233,6 +241,39 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
     );
   }
 
+  /// Galerie d'un animal. Au retour d'un changement : rubrique Photos
+  /// rechargée, et la fiche aussi (l'avatar ou la cover a pu changer).
+  Future<void> _openGallery(LivingDetail living) {
+    return openGalleryScreen(
+      context,
+      living: living,
+      api: _livingApi,
+      onChanged: () => _photosChanged(living.id),
+    );
+  }
+
+  /// Toutes les photos, avec les filtres par animal.
+  Future<void> _openAllPhotos() {
+    return openAllPhotosScreen(
+      context,
+      api: _livingApi,
+      livings: _livings ?? const [],
+      onChanged: () {
+        final id = _selectedId;
+        if (id != null) _photosChanged(id);
+      },
+    );
+  }
+
+  Future<void> _photosChanged(int livingId) async {
+    if (mounted) setState(() => _galleryRefresh++);
+    try {
+      _applyDetail(await _livingApi.findById(livingId));
+    } catch (_) {
+      // Hors ligne : la carte sera à jour au prochain chargement.
+    }
+  }
+
   /// Remplace le détail affiché et met à jour le cercle correspondant.
   void _applyDetail(LivingDetail updated) {
     if (!mounted) return;
@@ -371,14 +412,28 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // En-tête
-            const Text(
-              'My Pets',
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                color: _textDark,
-              ),
+            // En-tête + accès à toutes les photos
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'My Pets',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: _textDark,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'All photos',
+                  onPressed: _openAllPhotos,
+                  icon: const Icon(
+                    Icons.photo_library_outlined,
+                    color: _textDark,
+                  ),
+                ),
+              ],
             ),
 
             const SizedBox(height: 16),
@@ -475,6 +530,15 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                   onTap: () => _openHealth(data),
                 ),
               ],
+              // Galerie photo (chiens et plantes).
+              const SizedBox(height: 10),
+              GallerySection(
+                livingId: data.id,
+                api: _livingApi,
+                refreshToken: _galleryRefresh,
+                cache: _galleryCache,
+                onTap: () => _openGallery(data),
+              ),
             ],
           );
         } else {

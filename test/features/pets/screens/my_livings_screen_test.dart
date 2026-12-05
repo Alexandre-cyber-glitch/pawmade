@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
+import 'package:pawmade/features/pets/models/gallery_photo.dart';
 import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/living_detail.dart';
 import 'package:pawmade/features/pets/models/living_summary.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
 import 'package:pawmade/features/pets/models/weight_entry.dart';
+import 'package:pawmade/features/pets/widgets/gallery/gallery_section.dart';
 import 'package:pawmade/features/pets/widgets/health/health_section.dart';
 import 'package:pawmade/features/pets/widgets/weight/weight_section.dart';
 import 'package:pawmade/features/pets/screens/my_livings_screen.dart';
@@ -66,6 +68,34 @@ class FakeScreenApi extends LivingApi {
     final json = request.toJson();
     return LivingDetail.fromJson({...json, 'id': id});
   }
+
+  int findGalleryCalls = 0;
+
+  @override
+  Future<List<GalleryPhoto>> findGallery(int livingId) async {
+    findGalleryCalls++;
+    return [
+      for (var i = 0; i < 6; i++)
+        GalleryPhoto(
+          id: 'g$i',
+          url: '/api/photos/g$i/content',
+          takenAt: DateTime(2026, 11, 20 - i),
+          livingId: livingId,
+        ),
+    ];
+  }
+
+  @override
+  Future<PhotoPage> searchPhotos({
+    int? livingId,
+    int? year,
+    int page = 0,
+    int size = 60,
+  }) async =>
+      const PhotoPage(photos: [], page: 0, totalPages: 0, totalElements: 0);
+
+  @override
+  Future<List<int>> photoYears() async => const [];
 
   int findHealthCalls = 0;
 
@@ -542,5 +572,49 @@ void main() {
 
     expect(find.text('Offline · showing saved data'), findsOneWidget);
     expect(cardText('Warm Waffle'), findsOneWidget);
+  });
+
+  group('rubrique photos', () {
+    testWidgets('chien : nombre de photos et vignettes', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(GallerySection), findsOneWidget);
+      expect(find.text('6 photos'), findsOneWidget);
+      expect(find.text('+3'), findsOneWidget); // 4e vignette : 3 de plus
+    });
+
+    testWidgets('plante : a aussi sa galerie', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.tap(circle('Albert'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GallerySection), findsOneWidget);
+    });
+
+    testWidgets('tap : ouvre la galerie de l\'animal', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(GallerySection));
+      await tester.tap(find.byType(GallerySection));
+      await tester.pumpAndSettle();
+      expect(find.text('Warm Waffle · Photos'), findsOneWidget);
+    });
+
+    testWidgets('bouton d\'en-tête : ouvre All photos', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('All photos'));
+      await tester.pumpAndSettle();
+      expect(find.text('All photos'), findsOneWidget);
+      expect(find.text('All pets'), findsOneWidget);
+    });
   });
 }

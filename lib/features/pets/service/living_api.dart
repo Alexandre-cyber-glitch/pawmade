@@ -7,6 +7,7 @@ import '../../../core/api_config.dart';
 import '../../../core/cache/json_cache.dart';
 import '../../../core/api_exception.dart';
 import '../models/create_living_request.dart';
+import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
 import '../models/living_detail.dart';
 import '../models/living_summary.dart';
@@ -162,14 +163,17 @@ class LivingApi {
   }
 
   /// `POST /api/living/{id}/photos` (multipart, champ `file`).
+  /// [takenAt] : date de prise de vue lue dans la photo (EXIF), facultative.
   Future<PhotoUpload> uploadPhoto(
     int livingId, {
     required List<int> bytes,
     required String filename,
+    DateTime? takenAt,
   }) async {
     try {
       final form = FormData.fromMap({
         'file': MultipartFile.fromBytes(bytes, filename: filename),
+        'takenAt': ?(takenAt == null ? null : formatApiDateTime(takenAt)),
       });
       final response = await _dio.post(
         '/api/living/$livingId/photos',
@@ -208,6 +212,59 @@ class LivingApi {
     } catch (e, stackTrace) {
       debugPrint('ERREUR LIVING API setPhoto : $e\n$stackTrace');
       throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  // ---------- Galerie photo ----------
+
+  /// `GET /api/living/{id}/photos` -> galerie d'un animal (récentes d'abord).
+  Future<List<GalleryPhoto>> findGallery(int livingId) =>
+      _cachedGet('/api/living/$livingId/photos', (json) {
+        final List<dynamic> data = json['photos'];
+        return data
+            .map((e) => GalleryPhoto.fromJson(e as Map<String, dynamic>))
+            .toList();
+      });
+
+  /// `GET /api/photos` -> une page de "All photos", filtres facultatifs.
+  /// [year] : toute l'année (du 1er janvier au 1er janvier suivant).
+  Future<PhotoPage> searchPhotos({
+    int? livingId,
+    int? year,
+    int page = 0,
+    int size = 60,
+  }) {
+    final query = <String, String>{
+      'page': '$page',
+      'size': '$size',
+      'livingId': ?livingId?.toString(),
+      'from': ?(year == null ? null : '$year-01-01'),
+      'to': ?(year == null ? null : '${year + 1}-01-01'),
+    };
+    // Le chemin complet (avec les filtres) sert de clé de cache :
+    // chaque combinaison de filtres a sa propre mémoire hors ligne.
+    final path = Uri(path: '/api/photos', queryParameters: query).toString();
+    return _cachedGet(
+      path,
+      (json) => PhotoPage.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  /// `GET /api/photos/years` -> années qui ont des photos (récentes d'abord).
+  Future<List<int>> photoYears() => _cachedGet(
+    '/api/photos/years',
+    (json) => [
+      for (final y in (json['years'] as List? ?? const [])) (y as num).toInt(),
+    ],
+  );
+
+  /// `DELETE /api/living/{id}/photos/{photoId}` (204).
+  Future<void> deletePhoto(int livingId, String photoId) async {
+    try {
+      await _dio.delete('/api/living/$livingId/photos/$photoId');
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API deletePhoto($photoId) : $e');
+      throw _toApiException(e);
     }
   }
 

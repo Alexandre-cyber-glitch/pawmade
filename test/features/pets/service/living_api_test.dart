@@ -109,6 +109,106 @@ void main() {
     });
   });
 
+  group('galerie', () {
+    const photoJson = {
+      'id': 'abc',
+      'url': '/api/photos/abc/content',
+      'takenAt': '2026-05-01T14:30:00',
+      'livingId': 1,
+      'livingName': 'Rex',
+    };
+
+    test('GET /api/living/{id}/photos', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'photos': [photoJson],
+        }),
+      );
+
+      final photos = await api.findGallery(1);
+
+      expect(server.requests.single.path, '/api/living/1/photos');
+      expect(photos.single.takenAt, DateTime(2026, 5, 1, 14, 30));
+    });
+
+    test('recherche : filtres envoyés en paramètres', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'photos': [photoJson],
+          'page': 1,
+          'totalPages': 3,
+          'totalElements': 130,
+        }),
+      );
+
+      final page = await api.searchPhotos(livingId: 1, year: 2026, page: 1);
+
+      final uri = Uri.parse(server.requests.single.path);
+      expect(uri.path, '/api/photos');
+      expect(uri.queryParameters, {
+        'page': '1',
+        'size': '60',
+        'livingId': '1',
+        'from': '2026-01-01',
+        'to': '2027-01-01',
+      });
+      expect(page.hasMore, isTrue);
+      expect(page.totalElements, 130);
+    });
+
+    test('recherche sans filtre : seulement la page', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({'photos': [], 'page': 0, 'totalPages': 0}),
+      );
+      await api.searchPhotos();
+      expect(Uri.parse(server.requests.single.path).queryParameters.keys, [
+        'page',
+        'size',
+      ]);
+    });
+
+    test('années', () async {
+      final (api, _) = apiWith(
+        (_) => jsonResponse({
+          'years': [2026, 2025],
+        }),
+      );
+      expect(await api.photoYears(), [2026, 2025]);
+    });
+
+    test('upload : la date de prise de vue part avec la photo', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({'id': 'n1', 'url': '/api/photos/n1/content'}, 201),
+      );
+
+      await api.uploadPhoto(
+        1,
+        bytes: [1, 2, 3],
+        filename: 'a.jpg',
+        takenAt: DateTime(2024, 5, 1, 14, 30),
+      );
+
+      final form = server.requests.single.data as FormData;
+      expect(
+        {for (final f in form.fields) f.key: f.value},
+        {'takenAt': '2024-05-01T14:30:00'},
+      );
+    });
+
+    test('upload sans date : pas de champ takenAt', () async {
+      final (api, server) = apiWith((_) => jsonResponse({'id': 'n1'}, 201));
+      await api.uploadPhoto(1, bytes: [1], filename: 'a.jpg');
+      expect((server.requests.single.data as FormData).fields, isEmpty);
+    });
+
+    test('DELETE /api/living/{id}/photos/{photoId}', () async {
+      final (api, server) = apiWith((_) => ResponseBody.fromString('', 204));
+      await api.deletePhoto(1, 'abc');
+      expect(server.requests.single.method, 'DELETE');
+      expect(server.requests.single.path, '/api/living/1/photos/abc');
+    });
+  });
+
   group('santé', () {
     test('GET /api/living/{id}/health : rappels + historique', () async {
       final (api, server) = apiWith(
