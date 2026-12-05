@@ -130,6 +130,17 @@ class LivingApi {
     }
   }
 
+  /// `DELETE /api/living/{id}` (204) : supprime l'animal et toutes ses
+  /// données (photos, pesées, soins).
+  Future<void> deleteLiving(int id) async {
+    try {
+      await _dio.delete('/api/living/$id');
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API deleteLiving($id) : $e');
+      throw _toApiException(e);
+    }
+  }
+
   /// `PUT /api/living/{id}` -> renvoie le détail à jour.
   /// Toute erreur est convertie en [ApiException] avec un message affichable.
   Future<LivingDetail> update(int id, UpdateLivingRequest request) async {

@@ -69,6 +69,15 @@ class FakeScreenApi extends LivingApi {
     return LivingDetail.fromJson({...json, 'id': id});
   }
 
+  final deletedIds = <int>[];
+  ApiException? deleteError;
+
+  @override
+  Future<void> deleteLiving(int id) async {
+    if (deleteError != null) throw deleteError!;
+    deletedIds.add(id);
+  }
+
   int findGalleryCalls = 0;
 
   @override
@@ -615,6 +624,98 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('All photos'), findsOneWidget);
       expect(find.text('All pets'), findsOneWidget);
+    });
+  });
+
+  group('supprimer un animal', () {
+    Future<FakeScreenApi> ready(WidgetTester tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+      return api;
+    }
+
+    testWidgets('appui long : confirmation, annuler ne supprime rien', (
+      tester,
+    ) async {
+      final api = await ready(tester);
+
+      await tester.longPress(circle('Albert'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete Albert?'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(api.deletedIds, isEmpty);
+      expect(circle('Albert'), findsOneWidget);
+    });
+
+    testWidgets(
+      'supprimer le sélectionné : cercle retiré, voisin sélectionné',
+      (tester) async {
+        final api = await ready(tester);
+
+        await tester.longPress(circle('Warm Waffle'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+        await tester.pumpAndSettle();
+
+        expect(api.deletedIds, [1]);
+        expect(circle('Warm Waffle'), findsNothing);
+        expect(find.text('Warm Waffle deleted'), findsOneWidget);
+        // Albert (le voisin) est maintenant affiché.
+        expect(cardText('Monstera Deliciosa'), findsOneWidget);
+      },
+    );
+
+    testWidgets('supprimer le dernier : écran "aucun compagnon"', (
+      tester,
+    ) async {
+      final api = await ready(tester);
+
+      for (final name in ['Warm Waffle', 'Albert']) {
+        await tester.longPress(circle(name));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+        await tester.pumpAndSettle();
+      }
+
+      expect(api.deletedIds, [1, 2]);
+      expect(find.text("Aucun compagnon pour l'instant"), findsOneWidget);
+    });
+
+    testWidgets('refus du back : message, rien ne bouge', (tester) async {
+      (await ready(tester)).deleteError = const ApiException(
+        'Server error (500).',
+      );
+
+      await tester.longPress(circle('Albert'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Server error (500).'), findsOneWidget);
+      expect(circle('Albert'), findsOneWidget);
+    });
+
+    testWidgets('depuis le bloc Edit : bouton "Delete Warm Waffle"', (
+      tester,
+    ) async {
+      final api = await ready(tester);
+
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Delete Warm Waffle'));
+      await tester.tap(find.text('Delete Warm Waffle'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Warm Waffle'), findsNothing); // bloc fermé
+      expect(find.text('Delete Warm Waffle?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(api.deletedIds, [1]);
+      expect(circle('Warm Waffle'), findsNothing);
     });
   });
 }

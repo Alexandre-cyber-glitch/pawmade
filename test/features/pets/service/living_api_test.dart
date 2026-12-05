@@ -109,6 +109,13 @@ void main() {
     });
   });
 
+  test('DELETE /api/living/{id}', () async {
+    final (api, server) = apiWith((_) => ResponseBody.fromString('', 204));
+    await api.deleteLiving(3);
+    expect(server.requests.single.method, 'DELETE');
+    expect(server.requests.single.path, '/api/living/3');
+  });
+
   group('galerie', () {
     const photoJson = {
       'id': 'abc',

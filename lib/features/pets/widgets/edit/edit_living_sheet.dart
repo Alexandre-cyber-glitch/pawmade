@@ -53,6 +53,7 @@ Future<LivingDetail?> showEditLivingSheet(
   ValueChanged<LivingDetail>? onPhotoChanged,
   PickImage pickImage = pickFromGallery,
   CropImage cropImage = showPhotoCropper,
+  VoidCallback? onDelete,
 }) {
   return showPawSheet<LivingDetail>(
     context,
@@ -62,6 +63,7 @@ Future<LivingDetail?> showEditLivingSheet(
       onPhotoChanged: onPhotoChanged,
       pickImage: pickImage,
       cropImage: cropImage,
+      onDelete: onDelete,
     ),
   );
 }
@@ -73,6 +75,9 @@ class EditLivingSheet extends StatefulWidget {
   final PickImage pickImage;
   final CropImage cropImage;
 
+  /// Si fourni : bouton "Delete" en bas du bloc (le bloc se ferme d'abord).
+  final VoidCallback? onDelete;
+
   const EditLivingSheet({
     super.key,
     required this.living,
@@ -80,6 +85,7 @@ class EditLivingSheet extends StatefulWidget {
     this.onPhotoChanged,
     this.pickImage = pickFromGallery,
     this.cropImage = showPhotoCropper,
+    this.onDelete,
   });
 
   @override
@@ -226,6 +232,21 @@ class _EditLivingSheetState extends State<EditLivingSheet> {
           enabled: !_saving,
           onChanged: () => setState(() {}),
         ),
+        if (widget.onDelete != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      widget.onDelete!();
+                    },
+              style: TextButton.styleFrom(foregroundColor: PawColors.error),
+              icon: const Icon(Icons.delete_outline),
+              label: Text('Delete ${_living.name}'),
+            ),
+          ),
       ],
     );
   }

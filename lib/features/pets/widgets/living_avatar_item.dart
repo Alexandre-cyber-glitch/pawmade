@@ -9,6 +9,9 @@ class LivingAvatarItem extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
+  /// Appui long (ex. supprimer l'animal).
+  final VoidCallback? onLongPress;
+
   static const double size = 88;
 
   const LivingAvatarItem({
@@ -16,6 +19,7 @@ class LivingAvatarItem extends StatelessWidget {
     required this.living,
     required this.isSelected,
     required this.onTap,
+    this.onLongPress,
   });
 
   IconData get fallbackIcon {
@@ -39,6 +43,7 @@ class LivingAvatarItem extends StatelessWidget {
 
     return GestureDetector(
       onTap: onTap,
+      onLongPress: onLongPress,
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
         width: size + 8,

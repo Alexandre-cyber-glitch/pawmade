@@ -8,6 +8,7 @@ import '../models/weight_entry.dart';
 import '../service/living_api.dart';
 import '../widgets/living_avatar_item.dart';
 import '../widgets/living_detail_card.dart';
+import '../../../core/api_exception.dart';
 import '../../../core/theme/paw_colors.dart';
 import '../widgets/common/paw_widgets.dart';
 import '../widgets/edit/add_living_sheet.dart';
@@ -194,6 +195,8 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       api: _livingApi,
       // Une photo changée est déjà enregistrée : on rafraîchit tout de suite.
       onPhotoChanged: _applyDetail,
+      // Bouton "Delete" en bas du bloc : le bloc se ferme, puis confirmation.
+      onDelete: () => _deleteLiving(detail.id, detail.name),
     );
     if (updated == null || !mounted) return;
 
@@ -272,6 +275,55 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
     } catch (_) {
       // Hors ligne : la carte sera à jour au prochain chargement.
     }
+  }
+
+  /// Supprime un animal après confirmation : son cercle disparaît et la
+  /// sélection passe à son voisin (ou à l'écran vide s'il n'en reste aucun).
+  Future<void> _deleteLiving(int id, String name) async {
+    final ok = await confirmDelete(
+      context,
+      title: 'Delete $name?',
+      content:
+          '$name and all its photos, weigh-ins and health records '
+          'will be deleted for good.',
+    );
+    if (!ok || !mounted) return;
+
+    try {
+      await _livingApi.deleteLiving(id);
+    } on ApiException catch (e) {
+      if (mounted) showPawSnackBar(context, e.message);
+      return;
+    }
+    if (!mounted) return;
+
+    final livings = _livings ?? const <LivingSummary>[];
+    final index = livings.indexWhere((l) => l.id == id);
+    final remaining = [
+      for (final l in livings)
+        if (l.id != id) l,
+    ];
+    for (final cache in <Map<int, Object>>[
+      _detailCache,
+      _weightCache,
+      _healthCache,
+      _galleryCache,
+    ]) {
+      cache.remove(id);
+    }
+
+    setState(() {
+      _livings = remaining;
+      if (_selectedId == id && remaining.isEmpty) {
+        _selectedId = null;
+        _detailFuture = null;
+      }
+    });
+    if (_selectedId == id && remaining.isNotEmpty) {
+      // Le voisin de droite prend sa place, sinon celui de gauche.
+      _selectLiving(remaining[index.clamp(0, remaining.length - 1)].id);
+    }
+    showPawSnackBar(context, '$name deleted');
   }
 
   /// Remplace le détail affiché et met à jour le cercle correspondant.
@@ -383,6 +435,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                     living: living,
                     isSelected: living.id == _selectedId,
                     onTap: () => _selectLiving(living.id),
+                    onLongPress: () => _deleteLiving(living.id, living.name),
                   ),
               ],
               // Glisser la carte : animal suivant / précédent.
