@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
 import 'package:pawmade/core/cache/json_cache.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
+import 'package:pawmade/features/pets/models/expense.dart';
 import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/photo_upload.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
@@ -167,6 +168,90 @@ void main() {
         api.addWatering(1, DateTime(2026, 12, 5)),
         throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 400)),
       );
+    });
+  });
+
+  group('dépenses', () {
+    test('liste du mois : filtres en paramètres', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'expenses': [
+            {
+              'id': 1,
+              'livingId': 2,
+              'livingName': 'Albert',
+              'amount': 9.5,
+              'category': 'TOYS',
+              'spentOn': '2026-12-03',
+            },
+          ],
+        }),
+      );
+
+      final list = await api.findExpenses(
+        livingId: 2,
+        month: DateTime(2026, 12),
+      );
+
+      final uri = Uri.parse(server.requests.single.path);
+      expect(uri.path, '/api/expenses');
+      expect(uri.queryParameters, {'month': '2026-12', 'livingId': '2'});
+      expect(list.single.amount, 9.5);
+    });
+
+    test('stats : tous les animaux, 12 mois', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'month': '2026-12',
+          'monthTotal': 0,
+          'byCategory': [],
+          'monthly': [],
+        }),
+      );
+
+      await api.expenseStats(month: DateTime(2026, 12));
+
+      final uri = Uri.parse(server.requests.single.path);
+      expect(uri.path, '/api/expenses/stats');
+      expect(uri.queryParameters, {'month': '2026-12', 'months': '12'});
+    });
+
+    const expenseJson = {
+      'id': 5,
+      'livingId': 1,
+      'livingName': 'Rex',
+      'amount': 42.9,
+      'category': 'FOOD',
+      'spentOn': '2026-12-04',
+    };
+    final request = SaveExpenseRequest(
+      livingId: 1,
+      amount: 42.9,
+      category: ExpenseCategory.food,
+      spentOn: DateTime(2026, 12, 4),
+    );
+
+    test('création : POST', () async {
+      final (api, server) = apiWith((_) => jsonResponse(expenseJson, 201));
+      final saved = await api.saveExpense(request);
+      expect(server.requests.single.method, 'POST');
+      expect(server.requests.single.path, '/api/expenses');
+      expect(server.requests.single.data, containsPair('category', 'FOOD'));
+      expect(saved.id, 5);
+    });
+
+    test('modification : PUT /api/expenses/{id}', () async {
+      final (api, server) = apiWith((_) => jsonResponse(expenseJson));
+      await api.saveExpense(request, id: 5);
+      expect(server.requests.single.method, 'PUT');
+      expect(server.requests.single.path, '/api/expenses/5');
+    });
+
+    test('suppression : DELETE /api/expenses/{id}', () async {
+      final (api, server) = apiWith((_) => ResponseBody.fromString('', 204));
+      await api.deleteExpense(5);
+      expect(server.requests.single.method, 'DELETE');
+      expect(server.requests.single.path, '/api/expenses/5');
     });
   });
 

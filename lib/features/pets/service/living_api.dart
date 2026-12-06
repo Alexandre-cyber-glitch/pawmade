@@ -8,6 +8,7 @@ import '../../../core/cache/json_cache.dart';
 import '../../../core/api_exception.dart';
 import '../models/app_alert.dart';
 import '../models/create_living_request.dart';
+import '../models/expense.dart';
 import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
 import '../models/living_detail.dart';
@@ -242,6 +243,79 @@ class LivingApi {
         '/api/alerts?days=$days',
         (json) => AlertsSummary.fromJson(json as Map<String, dynamic>),
       );
+
+  // ---------- Dépenses ----------
+
+  /// Chemin + filtres ; sert aussi de clé de cache (une mémoire hors ligne
+  /// par combinaison animal / mois).
+  static String _expensesPath(
+    String path, {
+    int? livingId,
+    required DateTime month,
+    int? months,
+  }) => Uri(
+    path: path,
+    queryParameters: {
+      'month': monthKey(month),
+      'livingId': ?livingId?.toString(),
+      'months': ?months?.toString(),
+    },
+  ).toString();
+
+  /// `GET /api/expenses?livingId=&month=` -> dépenses du mois (récentes
+  /// d'abord). Sans [livingId] : tous les animaux.
+  Future<List<Expense>> findExpenses({
+    int? livingId,
+    required DateTime month,
+  }) => _cachedGet(
+    _expensesPath('/api/expenses', livingId: livingId, month: month),
+    (json) => [
+      for (final e in (json['expenses'] as List? ?? const []))
+        Expense.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  /// `GET /api/expenses/stats` -> chiffres des graphiques : le mois et les
+  /// [months] mois jusqu'à lui.
+  Future<ExpenseStats> expenseStats({
+    int? livingId,
+    required DateTime month,
+    int months = 12,
+  }) => _cachedGet(
+    _expensesPath(
+      '/api/expenses/stats',
+      livingId: livingId,
+      month: month,
+      months: months,
+    ),
+    (json) => ExpenseStats.fromJson(json as Map<String, dynamic>),
+  );
+
+  /// `POST /api/expenses` (201) ou `PUT /api/expenses/{id}`.
+  Future<Expense> saveExpense(SaveExpenseRequest request, {int? id}) async {
+    try {
+      final response = id == null
+          ? await _dio.post('/api/expenses', data: request.toJson())
+          : await _dio.put('/api/expenses/$id', data: request.toJson());
+      return Expense.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API saveExpense : $e');
+      throw _toApiException(e);
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API saveExpense : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  /// `DELETE /api/expenses/{id}` (204).
+  Future<void> deleteExpense(int id) async {
+    try {
+      await _dio.delete('/api/expenses/$id');
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API deleteExpense($id) : $e');
+      throw _toApiException(e);
+    }
+  }
 
   // ---------- Arrosage (plantes) ----------
 

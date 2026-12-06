@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/app_alert.dart';
+import '../models/expense.dart';
 import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
 import '../models/living_detail.dart';
@@ -16,6 +17,7 @@ import '../widgets/common/paw_widgets.dart';
 import '../widgets/edit/add_living_sheet.dart';
 import '../widgets/edit/edit_living_sheet.dart';
 import '../widgets/alerts/alert_bell.dart';
+import '../widgets/expenses/expense_section.dart';
 import '../widgets/gallery/gallery_section.dart';
 import '../widgets/health/health_section.dart';
 import '../widgets/watering/water_now.dart';
@@ -23,6 +25,7 @@ import '../widgets/watering/watering_section.dart';
 import '../widgets/weight/weight_section.dart';
 import 'alerts_screen.dart';
 import 'all_photos_screen.dart';
+import 'expenses_screen.dart';
 import 'gallery_screen.dart';
 import 'health_screen.dart';
 import 'watering_screen.dart';
@@ -78,6 +81,10 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
   /// Arrosage des plantes (même principe que les autres rubriques).
   final _wateringCache = <int, WateringHistory>{};
   int _wateringRefresh = 0;
+
+  /// Dépenses (même principe que les autres rubriques).
+  final _expenseCache = <int, ExpenseStats>{};
+  int _expenseRefresh = 0;
 
   /// Alertes : compteurs de la cloche et points rouges des cercles.
   /// null tant qu'elles ne sont pas chargées.
@@ -326,6 +333,8 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       _weightCache,
       _healthCache,
       _galleryCache,
+      _wateringCache,
+      _expenseCache,
     ]) {
       cache.remove(id);
     }
@@ -344,6 +353,18 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
     showPawSnackBar(context, '$name deleted');
     _loadAlerts();
   }
+
+  /// Écran des dépenses, filtré sur cet animal (avec "All pets" pour voir
+  /// la somme de tous). Au retour d'un changement : rubrique rechargée.
+  Future<void> _openExpenses(int livingId) => openExpensesScreen(
+    context,
+    api: _livingApi,
+    livings: _livings ?? const [],
+    livingId: livingId,
+    onChanged: () {
+      if (mounted) setState(() => _expenseRefresh++);
+    },
+  );
 
   /// Recharge les alertes (cloche + points rouges). Appelé après chaque
   /// action qui peut en créer ou en faire disparaître.
@@ -668,6 +689,15 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                   onWater: () => _waterNow(data),
                 ),
               ],
+              // Dépenses (chiens et plantes).
+              const SizedBox(height: 10),
+              ExpenseSection(
+                livingId: data.id,
+                api: _livingApi,
+                refreshToken: _expenseRefresh,
+                cache: _expenseCache,
+                onTap: () => _openExpenses(data.id),
+              ),
               // Galerie photo (chiens et plantes).
               const SizedBox(height: 10),
               GallerySection(

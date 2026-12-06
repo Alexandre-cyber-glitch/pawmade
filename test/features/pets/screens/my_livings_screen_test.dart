@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pawmade/core/api_exception.dart';
 import 'package:pawmade/features/pets/models/app_alert.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
+import 'package:pawmade/features/pets/models/expense.dart';
 import 'package:pawmade/features/pets/models/gallery_photo.dart';
 import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/living_detail.dart';
@@ -12,6 +13,7 @@ import 'package:pawmade/features/pets/models/living_summary.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
 import 'package:pawmade/features/pets/models/watering.dart';
 import 'package:pawmade/features/pets/models/weight_entry.dart';
+import 'package:pawmade/features/pets/widgets/expenses/expense_section.dart';
 import 'package:pawmade/features/pets/widgets/gallery/gallery_section.dart';
 import 'package:pawmade/features/pets/widgets/watering/watering_section.dart';
 import 'package:pawmade/features/pets/widgets/health/health_section.dart';
@@ -107,6 +109,30 @@ class FakeScreenApi extends LivingApi {
     wateredIds.add(livingId);
     return Watering(id: 1, wateredOn: wateredOn);
   }
+
+  @override
+  Future<ExpenseStats> expenseStats({
+    int? livingId,
+    required DateTime month,
+    int months = 12,
+  }) async => ExpenseStats(
+    month: month,
+    monthTotal: livingId == 1 ? 42.9 : 0,
+    byCategory: const [],
+    monthly: [
+      for (var i = months - 1; i >= 0; i--)
+        (
+          DateTime(month.year, month.month - i),
+          i == 0 && livingId == 1 ? 42.9 : 0,
+        ),
+    ],
+  );
+
+  @override
+  Future<List<Expense>> findExpenses({
+    int? livingId,
+    required DateTime month,
+  }) async => const [];
 
   final deletedIds = <int>[];
   ApiException? deleteError;
@@ -850,6 +876,43 @@ void main() {
       await pumpScreen(tester, api);
       await tester.pumpAndSettle();
       expect(find.byType(WateringSection), findsNothing);
+    });
+  });
+
+  group('rubrique dépenses', () {
+    testWidgets('total du mois sur la carte', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ExpenseSection), findsOneWidget);
+      expect(find.text('This month: 42.90 €'), findsOneWidget);
+    });
+
+    testWidgets('aucune dépense : invitation à en ajouter', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+      await tester.tap(circle('Albert'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No expenses yet · tap to add'), findsOneWidget);
+    });
+
+    testWidgets('tap : écran Expenses filtré sur l\'animal', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(ExpenseSection));
+      await tester.tap(find.byType(ExpenseSection));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Expenses'), findsWidgets);
+      final chip = tester.widget<ChoiceChip>(
+        find.byKey(const ValueKey('expense_filter_1')),
+      );
+      expect(chip.selected, isTrue);
     });
   });
 }

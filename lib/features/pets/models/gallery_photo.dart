@@ -67,23 +67,8 @@ class PhotoMonth {
 
   const PhotoMonth(this.month, this.photos);
 
-  String get label => '${_months[month.month - 1]} ${month.year}';
+  String get label => formatMonthYear(month);
 }
-
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 /// Regroupe par mois des photos déjà triées (récentes d'abord),
 /// sans changer leur ordre.

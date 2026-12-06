@@ -68,3 +68,36 @@ String formatKgDelta(double delta) {
   final sign = delta > 0 ? '+' : '−';
   return '$sign${formatKg(delta.abs())}';
 }
+
+const monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// DateTime(2026, 12) -> "December 2026"
+String formatMonthYear(DateTime month) =>
+    '${monthNames[month.month - 1]} ${month.year}';
+
+/// 42.9 -> "42.90 €", 1234.5 -> "1 234.50 €" (espace des milliers).
+String formatEuro(double amount) {
+  final negative = amount < 0;
+  final fixed = amount.abs().toStringAsFixed(2);
+  final dot = fixed.indexOf('.');
+  final whole = fixed.substring(0, dot);
+  final grouped = StringBuffer();
+  for (var i = 0; i < whole.length; i++) {
+    if (i > 0 && (whole.length - i) % 3 == 0) grouped.write(' ');
+    grouped.write(whole[i]);
+  }
+  return '${negative ? '−' : ''}$grouped${fixed.substring(dot)} €';
+}
