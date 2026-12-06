@@ -19,7 +19,7 @@ import '../models/watering.dart';
 import '../models/weight_entry.dart';
 
 class LivingApi {
-  static const String baseUrl = ApiConfig.baseUrl;
+  static final String baseUrl = ApiConfig.baseUrl;
 
   final Dio _dio;
 

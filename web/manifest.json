@@ -1,11 +1,11 @@
 {
-    "name": "pawmade",
-    "short_name": "pawmade",
+    "name": "PawMade",
+    "short_name": "PawMade",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAF7F2",
+    "theme_color": "#FAF7F2",
+    "description": "Le carnet de nos animaux et de nos plantes.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

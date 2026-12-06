@@ -1,36 +1,34 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+  <!-- Remplacé par la valeur de `flutter build web --base-href` ("/" par défaut). -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <!-- viewport-fit=cover : l'appli occupe tout l'écran de l'iPhone (encoche
+       comprise) ; Flutter gère lui-même les marges (SafeArea). -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Le carnet de nos animaux et de nos plantes.">
+  <meta name="theme-color" content="#FAF7F2">
 
-  <!-- iOS meta tags & icons -->
+  <!-- iPhone : "Sur l'écran d'accueil" ouvre l'appli en plein écran,
+       sans la barre de Safari, avec l'icône patte. -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="pawmade">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="PawMade">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
-  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>pawmade</title>
+  <title>PawMade</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /* Fond crème pendant le chargement (au lieu d'un écran blanc). */
+    html, body { margin: 0; height: 100%; background: #FAF7F2; }
+  </style>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>
