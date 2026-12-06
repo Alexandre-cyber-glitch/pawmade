@@ -504,8 +504,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                   LivingAvatarItem(
                     living: living,
                     isSelected: living.id == _selectedId,
-                    hasAlert:
-                        _alerts?.overdueLivingIds.contains(living.id) ?? false,
+                    alertColor: _alerts?.statusByLiving[living.id]?.color,
                     onTap: () => _selectLiving(living.id),
                     onLongPress: () => _deleteLiving(living.id, living.name),
                   ),

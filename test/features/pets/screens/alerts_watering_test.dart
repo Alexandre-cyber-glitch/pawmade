@@ -29,7 +29,9 @@ class FakeAlertsApi extends LivingApi {
   var _next = 100;
 
   @override
-  Future<AlertsSummary> findAlerts({int days = 30}) async => alerts;
+  Future<AlertsSummary> findAlerts({
+    int days = LivingApi.alertsHorizonDays,
+  }) async => alerts;
 
   @override
   Future<WateringHistory> findWaterings(int livingId) async {
@@ -148,7 +150,9 @@ void main() {
 
       expect(s.alerts, hasLength(2));
       expect(s.urgent, 2);
-      expect(s.overdueLivingIds, {1});
+      expect(s.total, 2);
+      expect(s.mostUrgent, AlertStatus.overdue);
+      expect(s.statusByLiving, {1: AlertStatus.overdue, 2: AlertStatus.today});
       final care = s.alerts.first.upcomingCare!;
       expect(care.eventId, 10);
       expect(care.type, HealthCareType.deworming);
@@ -185,20 +189,36 @@ void main() {
     Badge badge(WidgetTester tester) =>
         tester.widget<Badge>(find.byKey(const ValueKey('alert_badge')));
 
-    testWidgets('urgent : pastille rouge avec le nombre', (tester) async {
-      await pumpBell(
-        tester,
-        const AlertsSummary(alerts: [], overdue: 2, today: 1, soon: 4),
-      );
-      expect(find.text('3'), findsOneWidget);
-      expect(badge(tester).isLabelVisible, isTrue);
-    });
+    AlertsSummary summaryOf(List<AlertStatus> statuses) => AlertsSummary(
+      alerts: [
+        for (final (i, s) in statuses.indexed)
+          alert('A:$i', AlertType.health, s),
+      ],
+    );
 
-    testWidgets('seulement cette semaine : pastille avec ce nombre', (
+    testWidgets('compte TOUTES les alertes, couleur de la plus urgente', (
       tester,
     ) async {
-      await pumpBell(tester, const AlertsSummary(alerts: [], soon: 4));
-      expect(find.text('4'), findsOneWidget);
+      await pumpBell(
+        tester,
+        summaryOf([AlertStatus.later, AlertStatus.overdue, AlertStatus.soon]),
+      );
+      expect(find.text('3'), findsOneWidget);
+      expect(badge(tester).backgroundColor, AlertStatus.overdue.color);
+    });
+
+    testWidgets('seulement "plus tard" : pastille verte', (tester) async {
+      await pumpBell(tester, summaryOf([AlertStatus.later]));
+      expect(find.text('1'), findsOneWidget);
+      expect(badge(tester).isLabelVisible, isTrue);
+      expect(badge(tester).backgroundColor, AlertStatus.later.color);
+    });
+
+    testWidgets('cette semaine + plus tard : couleur "cette semaine"', (
+      tester,
+    ) async {
+      await pumpBell(tester, summaryOf([AlertStatus.later, AlertStatus.soon]));
+      expect(badge(tester).backgroundColor, AlertStatus.soon.color);
     });
 
     testWidgets('rien : pas de pastille', (tester) async {

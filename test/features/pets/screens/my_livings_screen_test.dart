@@ -91,7 +91,9 @@ class FakeScreenApi extends LivingApi {
   final wateredIds = <int>[];
 
   @override
-  Future<AlertsSummary> findAlerts({int days = 30}) async {
+  Future<AlertsSummary> findAlerts({
+    int days = LivingApi.alertsHorizonDays,
+  }) async {
     findAlertsCalls++;
     return alertsSummary;
   }
@@ -781,7 +783,31 @@ void main() {
       );
     });
 
-    testWidgets('rien en retard : pas de point rouge', (tester) async {
+    testWidgets('alerte lointaine : point vert sur le cercle', (tester) async {
+      final api = FakeScreenApi()
+        ..alertsSummary = AlertsSummary(
+          alerts: [
+            AppAlert(
+              key: 'HEALTH:9',
+              type: AlertType.health,
+              status: AlertStatus.later,
+              dueOn: DateTime(2027, 6, 1),
+              livingId: 1,
+              livingName: 'Warm Waffle',
+              title: 'Vaccine',
+            ),
+          ],
+        );
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      final dot = tester.widget<Container>(
+        find.byKey(const ValueKey('alert_dot')),
+      );
+      expect((dot.decoration! as BoxDecoration).color, AlertStatus.later.color);
+    });
+
+    testWidgets('aucune alerte : pas de point', (tester) async {
       final api = FakeScreenApi()..alertsSummary = AlertsSummary.empty;
       await pumpScreen(tester, api);
       await tester.pumpAndSettle();

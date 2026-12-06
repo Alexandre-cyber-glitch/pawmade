@@ -31,7 +31,7 @@ class AlertsScreen extends StatefulWidget {
   final VoidCallback? onChanged;
 
   /// Horizon en jours.
-  static const days = 30;
+  static const days = LivingApi.alertsHorizonDays;
 
   const AlertsScreen({super.key, required this.api, this.onChanged});
 
@@ -146,9 +146,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
                             PawMessage(
                               icon: Icons.check_circle_outline,
                               title: 'All good!',
-                              text:
-                                  'Nothing to do in the next '
-                                  '${AlertsScreen.days} days.',
+                              text: 'No upcoming reminders.',
                             ),
                           ],
                         )

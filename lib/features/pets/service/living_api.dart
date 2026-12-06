@@ -230,12 +230,18 @@ class LivingApi {
 
   // ---------- Alertes ----------
 
+  /// Fenêtre des alertes : 1 an (le maximum du back), pour que tout rappel
+  /// soit visible dès le jour du soin, même un vaccin annuel. L'urgence
+  /// reste lisible grâce au code couleur (vert = plus tard).
+  static const alertsHorizonDays = 365;
+
   /// `GET /api/alerts?days=` -> alertes (en retard + les [days] prochains
   /// jours) et compteurs de la cloche.
-  Future<AlertsSummary> findAlerts({int days = 30}) => _cachedGet(
-    '/api/alerts?days=$days',
-    (json) => AlertsSummary.fromJson(json as Map<String, dynamic>),
-  );
+  Future<AlertsSummary> findAlerts({int days = alertsHorizonDays}) =>
+      _cachedGet(
+        '/api/alerts?days=$days',
+        (json) => AlertsSummary.fromJson(json as Map<String, dynamic>),
+      );
 
   // ---------- Arrosage (plantes) ----------
 

@@ -117,13 +117,13 @@ void main() {
   });
 
   group('alertes et arrosage', () {
-    test('GET /api/alerts?days=30', () async {
+    test('GET /api/alerts?days=365', () async {
       final (api, server) = apiWith(
         (_) =>
             jsonResponse({'alerts': [], 'overdue': 0, 'today': 0, 'soon': 2}),
       );
       final summary = await api.findAlerts();
-      expect(server.requests.single.path, '/api/alerts?days=30');
+      expect(server.requests.single.path, '/api/alerts?days=365');
       expect(summary.soon, 2);
     });
 

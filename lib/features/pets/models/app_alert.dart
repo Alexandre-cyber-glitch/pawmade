@@ -147,11 +147,34 @@ class AlertsSummary {
   /// Pastille rouge de la cloche : en retard + aujourd'hui.
   int get urgent => overdue + today;
 
-  /// Animaux qui ont au moins une alerte en retard (point rouge du cercle).
-  Set<int> get overdueLivingIds => {
-    for (final a in alerts)
-      if (a.status == AlertStatus.overdue) a.livingId,
-  };
+  /// Nombre total d'alertes (pastille de la cloche).
+  int get total => alerts.length;
+
+  /// Urgence de l'alerte la plus urgente (couleur de la pastille),
+  /// null s'il n'y en a aucune.
+  AlertStatus? get mostUrgent => _mostUrgent(alerts);
+
+  /// Urgence la plus forte de chaque animal (couleur du point sur son cercle).
+  Map<int, AlertStatus> get statusByLiving {
+    final result = <int, AlertStatus>{};
+    for (final a in alerts) {
+      final current = result[a.livingId];
+      if (current == null || a.status.index < current.index) {
+        result[a.livingId] = a.status;
+      }
+    }
+    return result;
+  }
+
+  /// Les statuts sont déclarés du plus urgent au moins urgent :
+  /// le plus petit index gagne.
+  static AlertStatus? _mostUrgent(List<AppAlert> alerts) {
+    AlertStatus? best;
+    for (final a in alerts) {
+      if (best == null || a.status.index < best.index) best = a.status;
+    }
+    return best;
+  }
 
   factory AlertsSummary.fromJson(Map<String, dynamic> json) => AlertsSummary(
     alerts: [

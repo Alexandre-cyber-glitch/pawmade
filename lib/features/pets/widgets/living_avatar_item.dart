@@ -12,8 +12,9 @@ class LivingAvatarItem extends StatelessWidget {
   /// Appui long (ex. supprimer l'animal).
   final VoidCallback? onLongPress;
 
-  /// Point rouge : une alerte en retard pour cet animal.
-  final bool hasAlert;
+  /// Couleur du point d'alerte (urgence la plus forte de l'animal) ;
+  /// null = pas d'alerte, pas de point.
+  final Color? alertColor;
 
   static const double size = 88;
 
@@ -23,7 +24,7 @@ class LivingAvatarItem extends StatelessWidget {
     required this.isSelected,
     required this.onTap,
     this.onLongPress,
-    this.hasAlert = false,
+    this.alertColor,
   });
 
   IconData get fallbackIcon {
@@ -57,8 +58,8 @@ class LivingAvatarItem extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 _circle(fallback, caramel),
-                // Point rouge : une alerte en retard pour cet animal.
-                if (hasAlert)
+                // Point d'alerte, à la couleur de l'urgence.
+                if (alertColor != null)
                   Positioned(
                     top: 2,
                     right: 2,
@@ -67,7 +68,7 @@ class LivingAvatarItem extends StatelessWidget {
                       width: 16,
                       height: 16,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFC6533F),
+                        color: alertColor,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2.5),
                       ),
