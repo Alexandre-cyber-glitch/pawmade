@@ -135,6 +135,9 @@ class PawTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final bool enabled;
 
+  /// > 1 : champ de texte sur plusieurs lignes (ex. une note).
+  final int maxLines;
+
   const PawTextField({
     super.key,
     required this.controller,
@@ -148,6 +151,7 @@ class PawTextField extends StatelessWidget {
     this.inputFormatters,
     this.onChanged,
     this.enabled = true,
+    this.maxLines = 1,
   });
 
   @override
@@ -156,9 +160,11 @@ class PawTextField extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
         controller: controller,
+        minLines: 1,
+        maxLines: maxLines,
+        keyboardType: maxLines > 1 ? TextInputType.multiline : keyboardType,
         enabled: enabled,
         validator: validator,
-        keyboardType: keyboardType,
         inputFormatters: inputFormatters,
         onChanged: onChanged,
         autovalidateMode: AutovalidateMode.onUserInteraction,
