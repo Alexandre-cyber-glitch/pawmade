@@ -9,6 +9,7 @@ import '../../../core/api_exception.dart';
 import '../models/app_alert.dart';
 import '../models/create_living_request.dart';
 import '../models/expense.dart';
+import '../models/favorite.dart';
 import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
 import '../models/living_detail.dart';
@@ -313,6 +314,47 @@ class LivingApi {
       await _dio.delete('/api/expenses/$id');
     } on DioException catch (e) {
       debugPrint('ERREUR LIVING API deleteExpense($id) : $e');
+      throw _toApiException(e);
+    }
+  }
+
+  // ---------- Journal des préférences ----------
+
+  /// `GET /api/living/{id}/favorites` -> journal, préférées actuelles,
+  /// évolution par catégorie et ce qu'il déteste.
+  Future<FavoriteJournal> findFavorites(int livingId) => _cachedGet(
+    '/api/living/$livingId/favorites',
+    (json) => FavoriteJournal.fromJson(json as Map<String, dynamic>),
+  );
+
+  /// `POST /api/living/{id}/favorites` (201) ou `PUT …/favorites/{entryId}`.
+  Future<FavoriteEntry> saveFavorite(
+    int livingId,
+    SaveFavoriteRequest request, {
+    int? entryId,
+  }) async {
+    final path = '/api/living/$livingId/favorites';
+    try {
+      final response = entryId == null
+          ? await _dio.post(path, data: request.toJson())
+          : await _dio.put('$path/$entryId', data: request.toJson());
+      return FavoriteEntry.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API saveFavorite($livingId) : $e');
+      throw _toApiException(e);
+    } catch (e, stackTrace) {
+      debugPrint('ERREUR LIVING API saveFavorite : $e\n$stackTrace');
+      throw const ApiException('Something went wrong. Please try again.');
+    }
+  }
+
+  /// `DELETE /api/living/{id}/favorites/{entryId}` (204). Les photos
+  /// restent dans la galerie.
+  Future<void> deleteFavorite(int livingId, int entryId) async {
+    try {
+      await _dio.delete('/api/living/$livingId/favorites/$entryId');
+    } on DioException catch (e) {
+      debugPrint('ERREUR LIVING API deleteFavorite($entryId) : $e');
       throw _toApiException(e);
     }
   }

@@ -7,6 +7,7 @@ import 'package:pawmade/core/api_exception.dart';
 import 'package:pawmade/core/cache/json_cache.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
 import 'package:pawmade/features/pets/models/expense.dart';
+import 'package:pawmade/features/pets/models/favorite.dart';
 import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/photo_upload.dart';
 import 'package:pawmade/features/pets/models/update_living_request.dart';
@@ -252,6 +253,72 @@ void main() {
       await api.deleteExpense(5);
       expect(server.requests.single.method, 'DELETE');
       expect(server.requests.single.path, '/api/expenses/5');
+    });
+  });
+
+  group('journal des préférences', () {
+    const entryJson = {
+      'id': 7,
+      'livingId': 1,
+      'category': 'TOY',
+      'sentiment': 'LOVES',
+      'title': 'Squeaky duck',
+      'note': null,
+      'notedOn': '2026-12-07',
+      'photos': [
+        {'id': 'p1', 'url': '/api/photos/p1/content'},
+      ],
+    };
+    final request = SaveFavoriteRequest(
+      category: FavoriteCategory.toy,
+      sentiment: FavoriteSentiment.loves,
+      title: 'Squeaky duck',
+      notedOn: DateTime(2026, 12, 7),
+      photoIds: const ['p1'],
+    );
+
+    test('GET /api/living/{id}/favorites', () async {
+      final (api, server) = apiWith(
+        (_) => jsonResponse({
+          'entries': [entryJson],
+          'current': [],
+          'reigns': [],
+          'dislikes': [],
+        }),
+      );
+      final journal = await api.findFavorites(1);
+      expect(server.requests.single.path, '/api/living/1/favorites');
+      expect(journal.entries.single.title, 'Squeaky duck');
+    });
+
+    test('création : POST avec les photos', () async {
+      final (api, server) = apiWith((_) => jsonResponse(entryJson, 201));
+      final saved = await api.saveFavorite(1, request);
+      expect(server.requests.single.method, 'POST');
+      expect(server.requests.single.path, '/api/living/1/favorites');
+      expect(server.requests.single.data, containsPair('photoIds', ['p1']));
+      expect(saved.photos.single.id, 'p1');
+    });
+
+    test('modification : PUT …/favorites/{entryId}', () async {
+      final (api, server) = apiWith((_) => jsonResponse(entryJson));
+      await api.saveFavorite(1, request, entryId: 7);
+      expect(server.requests.single.method, 'PUT');
+      expect(server.requests.single.path, '/api/living/1/favorites/7');
+    });
+
+    test('erreur du back : message lisible', () async {
+      final (api, _) = apiWith(
+        (_) => problem(400, "photoIds: not in this pet's gallery"),
+      );
+      expect(() => api.saveFavorite(1, request), throwsA(isA<ApiException>()));
+    });
+
+    test('suppression : DELETE', () async {
+      final (api, server) = apiWith((_) => ResponseBody.fromString('', 204));
+      await api.deleteFavorite(1, 7);
+      expect(server.requests.single.method, 'DELETE');
+      expect(server.requests.single.path, '/api/living/1/favorites/7');
     });
   });
 
