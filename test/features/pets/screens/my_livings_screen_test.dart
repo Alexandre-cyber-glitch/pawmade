@@ -6,6 +6,7 @@ import 'package:pawmade/core/api_exception.dart';
 import 'package:pawmade/features/pets/models/app_alert.dart';
 import 'package:pawmade/features/pets/models/create_living_request.dart';
 import 'package:pawmade/features/pets/models/expense.dart';
+import 'package:pawmade/features/pets/models/favorite.dart';
 import 'package:pawmade/features/pets/models/gallery_photo.dart';
 import 'package:pawmade/features/pets/models/health_event.dart';
 import 'package:pawmade/features/pets/models/living_detail.dart';
@@ -14,6 +15,7 @@ import 'package:pawmade/features/pets/models/update_living_request.dart';
 import 'package:pawmade/features/pets/models/watering.dart';
 import 'package:pawmade/features/pets/models/weight_entry.dart';
 import 'package:pawmade/features/pets/widgets/expenses/expense_section.dart';
+import 'package:pawmade/features/pets/widgets/favorites/favorite_section.dart';
 import 'package:pawmade/features/pets/widgets/gallery/gallery_section.dart';
 import 'package:pawmade/features/pets/widgets/watering/watering_section.dart';
 import 'package:pawmade/features/pets/widgets/health/health_section.dart';
@@ -133,6 +135,31 @@ class FakeScreenApi extends LivingApi {
     int? livingId,
     required DateTime month,
   }) async => const [];
+
+  @override
+  Future<FavoriteJournal> findFavorites(int livingId) async => livingId != 1
+      ? const FavoriteJournal()
+      : FavoriteJournal(
+          entries: [
+            FavoriteEntry(
+              id: 1,
+              livingId: 1,
+              category: FavoriteCategory.toy,
+              sentiment: FavoriteSentiment.loves,
+              title: 'Squeaky duck',
+              notedOn: DateTime.now(),
+            ),
+          ],
+          current: [
+            FavoriteReign(
+              category: FavoriteCategory.toy,
+              title: 'Squeaky duck',
+              since: DateTime.now(),
+              days: 0,
+              entryId: 1,
+            ),
+          ],
+        );
 
   final deletedIds = <int>[];
   ApiException? deleteError;
@@ -913,6 +940,41 @@ void main() {
         find.byKey(const ValueKey('expense_filter_1')),
       );
       expect(chip.selected, isTrue);
+    });
+  });
+
+  group('rubrique préférences', () {
+    testWidgets('préférée actuelle en pastille sur la carte', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FavoriteSection), findsOneWidget);
+      expect(find.text('1 entry · last today'), findsOneWidget);
+      expect(find.text('Squeaky duck'), findsOneWidget);
+    });
+
+    testWidgets('journal vide : invitation à commencer', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+      await tester.tap(circle('Albert'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No entries yet · tap to start'), findsOneWidget);
+    });
+
+    testWidgets('tap : journal de l\'animal', (tester) async {
+      final api = FakeScreenApi();
+      await pumpScreen(tester, api);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(FavoriteSection));
+      await tester.tap(find.byType(FavoriteSection));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('\'s favorites'), findsOneWidget);
+      expect(find.text('RIGHT NOW'), findsOneWidget);
     });
   });
 }

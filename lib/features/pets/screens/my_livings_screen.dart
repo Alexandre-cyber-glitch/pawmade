@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/app_alert.dart';
 import '../models/expense.dart';
+import '../models/favorite.dart';
 import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
 import '../models/living_detail.dart';
@@ -18,6 +19,7 @@ import '../widgets/edit/add_living_sheet.dart';
 import '../widgets/edit/edit_living_sheet.dart';
 import '../widgets/alerts/alert_bell.dart';
 import '../widgets/expenses/expense_section.dart';
+import '../widgets/favorites/favorite_section.dart';
 import '../widgets/gallery/gallery_section.dart';
 import '../widgets/health/health_section.dart';
 import '../widgets/watering/water_now.dart';
@@ -26,6 +28,7 @@ import '../widgets/weight/weight_section.dart';
 import 'alerts_screen.dart';
 import 'all_photos_screen.dart';
 import 'expenses_screen.dart';
+import 'favorites_screen.dart';
 import 'gallery_screen.dart';
 import 'health_screen.dart';
 import 'watering_screen.dart';
@@ -85,6 +88,10 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
   /// Dépenses (même principe que les autres rubriques).
   final _expenseCache = <int, ExpenseStats>{};
   int _expenseRefresh = 0;
+
+  /// Journal des préférences (même principe que les autres rubriques).
+  final _favoriteCache = <int, FavoriteJournal>{};
+  int _favoriteRefresh = 0;
 
   /// Alertes : compteurs de la cloche et points rouges des cercles.
   /// null tant qu'elles ne sont pas chargées.
@@ -335,6 +342,7 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
       _galleryCache,
       _wateringCache,
       _expenseCache,
+      _favoriteCache,
     ]) {
       cache.remove(id);
     }
@@ -363,6 +371,23 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
     livingId: livingId,
     onChanged: () {
       if (mounted) setState(() => _expenseRefresh++);
+    },
+  );
+
+  /// Journal des préférences de cet animal. Les photos d'une entrée vont
+  /// aussi dans sa galerie : les deux rubriques sont rechargées.
+  Future<void> _openFavorites(LivingDetail living) => openFavoritesScreen(
+    context,
+    api: _livingApi,
+    livingId: living.id,
+    livingName: living.name,
+    onChanged: () {
+      if (mounted) {
+        setState(() {
+          _favoriteRefresh++;
+          _galleryRefresh++;
+        });
+      }
     },
   );
 
@@ -697,6 +722,15 @@ class _MyLivingsScreenState extends State<MyLivingsScreen> {
                 refreshToken: _expenseRefresh,
                 cache: _expenseCache,
                 onTap: () => _openExpenses(data.id),
+              ),
+              // Journal des préférences (chiens et plantes).
+              const SizedBox(height: 10),
+              FavoriteSection(
+                livingId: data.id,
+                api: _livingApi,
+                refreshToken: _favoriteRefresh,
+                cache: _favoriteCache,
+                onTap: () => _openFavorites(data),
               ),
               // Galerie photo (chiens et plantes).
               const SizedBox(height: 10),
