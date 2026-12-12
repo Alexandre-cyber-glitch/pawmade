@@ -280,6 +280,7 @@ class _FavoriteSheetState extends State<FavoriteSheet> {
           children: [
             for (final p in _kept)
               _Thumb(
+                key: ValueKey('favorite_photo_${p.id}'),
                 image: SafeNetworkImage(
                   urls: [p.url],
                   fallback: const ColoredBox(color: PawColors.sand),
@@ -336,7 +337,7 @@ class _Thumb extends StatelessWidget {
   final Widget image;
   final VoidCallback? onRemove;
 
-  const _Thumb({required this.image, this.onRemove});
+  const _Thumb({super.key, required this.image, this.onRemove});
 
   @override
   Widget build(BuildContext context) {
