@@ -9,6 +9,7 @@ import '../service/living_api.dart';
 import '../widgets/common/paw_widgets.dart';
 import '../widgets/health/health_event_sheet.dart';
 import '../widgets/watering/water_now.dart';
+import 'memories_screen.dart';
 
 /// Ouvre l'écran des alertes. [onChanged] : une alerte a été traitée
 /// (soin refait, plante arrosée) : cloche et rubriques à rafraîchir.
@@ -87,6 +88,13 @@ class _AlertsScreenState extends State<AlertsScreen> {
         if (saved == null || !mounted) return;
         _changed();
         showPawSnackBar(context, '${saved.title} saved');
+      case AlertAction.openMemories:
+        await openMemoriesScreen(
+          context,
+          api: widget.api,
+          date: alert.dueOn,
+          onChanged: widget.onChanged,
+        );
       case AlertAction.none:
         break;
     }
@@ -165,34 +173,22 @@ class _AlertsScreenState extends State<AlertsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       children: [
-        for (final status in AlertStatus.values) ...[
-          if (alerts.any((a) => a.status == status)) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 18, bottom: 10),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: status.color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    status.section.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 12,
-                      letterSpacing: 1.1,
-                      fontWeight: FontWeight.w800,
-                      color: status.color,
-                    ),
-                  ),
-                ],
-              ),
+        // Souvenirs d'abord : une bonne nouvelle avant les corvées.
+        if (alerts.any((a) => a.isMemory)) ...[
+          _sectionTitle('On this day', memoryColor),
+          for (final alert in alerts.where((a) => a.isMemory))
+            _AlertTile(
+              key: ValueKey('alert_${alert.key}'),
+              alert: alert,
+              onAction: () => _act(alert),
             ),
-            for (final alert in alerts.where((a) => a.status == status))
+        ],
+        for (final status in AlertStatus.values) ...[
+          if (alerts.any((a) => !a.isMemory && a.status == status)) ...[
+            _sectionTitle(status.section, status.color),
+            for (final alert in alerts.where(
+              (a) => !a.isMemory && a.status == status,
+            ))
               _AlertTile(
                 key: ValueKey('alert_${alert.key}'),
                 alert: alert,
@@ -201,6 +197,31 @@ class _AlertsScreenState extends State<AlertsScreen> {
           ],
         ],
       ],
+    );
+  }
+
+  Widget _sectionTitle(String title, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              fontSize: 12,
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -213,10 +234,11 @@ class _AlertTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = alert.status.color;
+    final color = alert.color;
     final subtitle = [
       alert.livingName,
-      dueLabel(alert.dueOn),
+      // "Today" n'apporte rien sous "1 year ago today".
+      if (!alert.isMemory) dueLabel(alert.dueOn),
       ?alert.detail,
     ].join(' · ');
 
@@ -303,6 +325,12 @@ class _AlertTile extends StatelessWidget {
                 label: 'Done',
                 icon: Icons.check,
                 color: PawColors.caramel,
+                onPressed: onAction,
+              ),
+              AlertAction.openMemories => _ActionButton(
+                label: 'See',
+                icon: Icons.photo_library_outlined,
+                color: memoryColor,
                 onPressed: onAction,
               ),
               AlertAction.none => Icon(alert.type.icon, color: color),

@@ -4,11 +4,18 @@ import '../../../core/theme/paw_colors.dart';
 import 'health_event.dart';
 import 'living_labels.dart';
 
+/// Couleur des souvenirs (cloche, section "On this day") : un violet doux,
+/// pour ne pas les confondre avec les urgences.
+const memoryColor = Color(0xFF9B6BB0);
+
 /// D'où vient l'alerte (`AlertType` côté back).
 enum AlertType {
   health('HEALTH', Icons.health_and_safety_outlined),
   watering('WATERING', Icons.water_drop_outlined),
-  birthday('BIRTHDAY', Icons.cake_outlined);
+  birthday('BIRTHDAY', Icons.cake_outlined),
+
+  /// "Il y a un an aujourd'hui" : un souvenir, pas un rappel.
+  memory('MEMORY', Icons.auto_awesome_outlined);
 
   final String apiName;
   final IconData icon;
@@ -46,6 +53,7 @@ enum AlertStatus {
 enum AlertAction {
   renewCare('RENEW_CARE'),
   water('WATER'),
+  openMemories('OPEN_MEMORIES'),
   none('NONE');
 
   final String apiName;
@@ -68,6 +76,11 @@ class AppAlert {
   final String title;
   final String? detail;
   final AlertAction action;
+
+  bool get isMemory => type == AlertType.memory;
+
+  /// Couleur de la ligne : violet pour un souvenir, sinon celle de l'urgence.
+  Color get color => isMemory ? memoryColor : status.color;
 
   // Pour "Done" sur un soin : préremplir le bloc de soin.
   final int? healthEventId;
@@ -135,12 +148,28 @@ class AlertsSummary {
   final int today;
   final int soon;
 
+  /// Souvenirs du jour (hors urgences).
+  final int memories;
+
   const AlertsSummary({
     required this.alerts,
     this.overdue = 0,
     this.today = 0,
     this.soon = 0,
+    this.memories = 0,
   });
+
+  /// Les rappels (santé, arrosage, anniversaire), sans les souvenirs.
+  List<AppAlert> get reminders => [
+    for (final a in alerts)
+      if (!a.isMemory) a,
+  ];
+
+  /// Les souvenirs du jour.
+  List<AppAlert> get memoryAlerts => [
+    for (final a in alerts)
+      if (a.isMemory) a,
+  ];
 
   static const empty = AlertsSummary(alerts: []);
 
@@ -150,14 +179,15 @@ class AlertsSummary {
   /// Nombre total d'alertes (pastille de la cloche).
   int get total => alerts.length;
 
-  /// Urgence de l'alerte la plus urgente (couleur de la pastille),
-  /// null s'il n'y en a aucune.
-  AlertStatus? get mostUrgent => _mostUrgent(alerts);
+  /// Urgence du rappel le plus urgent (couleur de la pastille),
+  /// null s'il n'y en a aucun (les souvenirs ne comptent pas).
+  AlertStatus? get mostUrgent => _mostUrgent(reminders);
 
   /// Urgence la plus forte de chaque animal (couleur du point sur son cercle).
+  /// Un souvenir n'allume pas de point : ce n'est pas une chose à faire.
   Map<int, AlertStatus> get statusByLiving {
     final result = <int, AlertStatus>{};
-    for (final a in alerts) {
+    for (final a in reminders) {
       final current = result[a.livingId];
       if (current == null || a.status.index < current.index) {
         result[a.livingId] = a.status;
@@ -184,5 +214,6 @@ class AlertsSummary {
     overdue: (json['overdue'] as num?)?.toInt() ?? 0,
     today: (json['today'] as num?)?.toInt() ?? 0,
     soon: (json['soon'] as num?)?.toInt() ?? 0,
+    memories: (json['memories'] as num?)?.toInt() ?? 0,
   );
 }

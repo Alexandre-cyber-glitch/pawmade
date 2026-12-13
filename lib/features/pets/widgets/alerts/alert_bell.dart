@@ -7,7 +7,8 @@ import '../../models/app_alert.dart';
 ///
 /// La pastille compte toutes les alertes, et prend la couleur de la plus
 /// urgente : rouge en retard, caramel aujourd'hui, caramel clair cette
-/// semaine, vert plus tard. Aucune alerte : pas de pastille.
+/// semaine, vert plus tard. Seulement des souvenirs du jour : pastille
+/// violette. Aucune alerte : pas de pastille.
 class AlertBell extends StatelessWidget {
   final AlertsSummary? summary;
   final VoidCallback onPressed;
@@ -27,7 +28,11 @@ class AlertBell extends StatelessWidget {
         key: const ValueKey('alert_badge'),
         isLabelVisible: count > 0,
         label: Text('$count'),
-        backgroundColor: status?.color ?? PawColors.caramel,
+        backgroundColor:
+            status?.color ??
+            ((summary?.memoryAlerts.isNotEmpty ?? false)
+                ? memoryColor
+                : PawColors.caramel),
         child: Icon(
           urgent
               ? Icons.notifications_active_outlined

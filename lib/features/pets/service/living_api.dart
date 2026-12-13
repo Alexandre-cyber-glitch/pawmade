@@ -14,6 +14,7 @@ import '../models/gallery_photo.dart';
 import '../models/health_event.dart';
 import '../models/living_detail.dart';
 import '../models/living_summary.dart';
+import '../models/memory.dart';
 import '../models/photo_upload.dart';
 import '../models/update_living_request.dart';
 import '../models/watering.dart';
@@ -244,6 +245,15 @@ class LivingApi {
         '/api/alerts?days=$days',
         (json) => AlertsSummary.fromJson(json as Map<String, dynamic>),
       );
+
+  // ---------- Souvenirs ----------
+
+  /// `GET /api/memories?date=` -> ce qui s'est passé ce jour-là les années
+  /// précédentes (photos + journal des préférences).
+  Future<MemoryDay> findMemories(DateTime date) => _cachedGet(
+    '/api/memories?date=${isoDate(date)}',
+    (json) => MemoryDay.fromJson(json as Map<String, dynamic>),
+  );
 
   // ---------- Dépenses ----------
 
